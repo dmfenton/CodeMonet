@@ -38,24 +38,20 @@ release bumps change `ios/` through `Package.resolved`; pass `force: true` to ov
 
 | Secret                           | Description                                  |
 | -------------------------------- | -------------------------------------------- |
-| `APP_STORE_CONNECT_API_KEY_ID`   | App Store Connect API key ID                 |
-| `APP_STORE_CONNECT_ISSUER_ID`    | App Store Connect issuer ID                  |
-| `APP_STORE_CONNECT_API_KEY_P8`   | .p8 key file contents                        |
-| `IOS_DISTRIBUTION_CERT_P12`      | Base64-encoded .p12 certificate              |
-| `IOS_DISTRIBUTION_CERT_PASSWORD` | Certificate password                         |
 | `IOS_PROVISIONING_PROFILE`       | Base64-encoded .mobileprovision              |
 | `APPLE_TEAM_ID`                  | 10-char Apple team ID                        |
 | `APPLE_ID`                       | Apple Developer email                        |
 | `ITC_TEAM_ID`                    | App Store Connect team ID                    |
 
-**Moving to SSM (platform#694, in progress).** These signing secrets are being moved into SSM SecureString
-parameters under `/codemonet/ci/` (each secret's name lower-cased with hyphens), readable only by the gated
-`github-actions-codemonet-testflight` role that Platform's Face ID release gate hands a job in `codemonet-testflight-production`. Order:
-(1) Platform applies the role and its temporary write grant (dmfenton/platform#704); (2) dispatch
-`copy-signing-secrets.yml` on main once and approve its release step, which copies the secrets without printing
-them; (3) a follow-up PR switches the signing workflows to read SSM after the gate and deletes the copy workflow;
-(4) Platform turns off the write grant and the repository secrets are deleted. Until step 3 the workflows still
-read the GitHub secrets.
+**Signing secrets live in SSM (platform#694).** The App Store Connect key (`APP_STORE_CONNECT_API_KEY_ID`,
+`APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8`) and the distribution certificate
+(`IOS_DISTRIBUTION_CERT_P12`, base64, and `IOS_DISTRIBUTION_CERT_PASSWORD`) are SecureString parameters under
+`/codemonet/ci/` (each name lower-cased with hyphens), readable only by the `github-actions-codemonet-testflight`
+role. The `build-ios` job (environment `codemonet-testflight-production`) checks out Platform's `release-gate`
+and `ssm-secrets` scripts at a pinned commit, waits for Daniel's Face ID, then reads the values, masked, before
+it takes the macOS lock. A tag push therefore asks for two taps, one for `release.yml` and one for this job. To
+replace a value, write it to its parameter (`aws ssm put-parameter --type SecureString --tier Advanced --overwrite`)
+from an admin session.
 
 ## Versioning
 
