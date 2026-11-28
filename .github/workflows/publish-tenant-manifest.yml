@@ -20,7 +20,7 @@ jobs:
     # Push to main / workflow_dispatch only: AWS OIDC + SSM needs the trusted pool.
     runs-on: [self-hosted, codemonet-docker, lilserver]
     # Above the shared publisher's 25-minute activation budget plus checkout and credentials.
-    timeout-minutes: 40
+    timeout-minutes: 102  # limit: 40 for the release plus the gate's 62-minute MAX_WAIT_S (platform .github/actions/release-gate)
     environment: codemonet-production
     permissions:
       contents: read
