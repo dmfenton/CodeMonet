@@ -48,6 +48,15 @@ release bumps change `ios/` through `Package.resolved`; pass `force: true` to ov
 | `APPLE_ID`                       | Apple Developer email                        |
 | `ITC_TEAM_ID`                    | App Store Connect team ID                    |
 
+**Moving to SSM (platform#694, in progress).** These signing secrets are being moved into SSM SecureString
+parameters under `/codemonet/ci/` (each secret's name lower-cased with hyphens), readable only by the gated
+`github-actions-codemonet-testflight` role that Platform's Face ID release gate hands a job in `codemonet-testflight-production`. Order:
+(1) Platform applies the role and its temporary write grant (dmfenton/platform#704); (2) dispatch
+`copy-signing-secrets.yml` on main once and approve its release step, which copies the secrets without printing
+them; (3) a follow-up PR switches the signing workflows to read SSM after the gate and deletes the copy workflow;
+(4) Platform turns off the write grant and the repository secrets are deleted. Until step 3 the workflows still
+read the GitHub secrets.
+
 ## Versioning
 
 Version is extracted from git tag (e.g., `v1.2.3` -> version `1.2.3`).
