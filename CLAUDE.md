@@ -599,7 +599,8 @@ any app behavior — see `docs/ios-deployment.md`.
 
 ## Server Deployment (AWS)
 
-Deploy to production by tagging `main`:
+Deploy to production by tagging `main`. The release run waits for Daniel's Face ID tap before it
+gets AWS access (see [docs/infrastructure.md](docs/infrastructure.md)):
 
 ```bash
 git checkout main && git pull origin main

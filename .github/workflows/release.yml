@@ -103,11 +103,20 @@ jobs:
           echo "Web frontend built successfully (v$VERSION)"
           ls -la web/dist/
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
+      # Every release waits for Daniel's Face ID (owner decision 2026-11-28). Platform's release-gate
+      # action is private, so this public repository checks out its client at a pinned commit (as
+      # for the manifest publisher) and runs it: the job's AWS access arrives after his tap.
+      - name: Check out Platform's release gate client
+        uses: actions/checkout@v6
         with:
-          role-to-assume: arn:aws:iam::573988763875:role/github-actions-codemonet-release
-          aws-region: ${{ env.AWS_REGION }}
+          repository: dmfenton/platform
+          ref: fb2397909b872c4890bdc67d06f29b9d00642438 # platform#696
+          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          persist-credentials: false
+          path: .fenton-release-gate
+          sparse-checkout: .github/actions/release-gate
+      - name: Get release access (Daniel's Face ID)
+        run: python3 .fenton-release-gate/.github/actions/release-gate/release_gate_client.py github-actions-codemonet-release ${{ env.AWS_REGION }}
 
       - name: Prepare isolated Docker credentials
         run: |
