@@ -26,7 +26,13 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-This triggers `.github/workflows/release.yml` which:
+This triggers `.github/workflows/release.yml`. Before it touches AWS, the job waits for Daniel's
+Face ID (owner decision 2026-11-28): Platform's release gate client, checked out at a pinned commit
+because this public repository cannot use Platform's private actions, asks
+`approve.dmfenton.net/api/release` for `github-actions-codemonet-release` and gets it only after his
+one tap on the run (a redeploy of a commit he approved in the last 90 days needs none). The job's
+timeout includes the gate's 62-minute wait; an untapped run fails and a rerun asks again.
+`publish-tenant-manifest.yml` does the same. Then the workflow:
 
 1. Runs server tests
 2. Builds the web frontend (`web/dist/client` for nginx, `web/dist/prerender` for the backend image) and syncs the client build to S3
