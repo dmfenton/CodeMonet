@@ -94,15 +94,42 @@ jobs:
     # Dedicated signing account on the laptop pool: never shared with fork PR
     # code (this workflow only ever runs from tags / workflow_dispatch).
     runs-on: [self-hosted, codemonet-ios, laptop, dedicated-signing]
-    # Lock-wait budget (60m) + build/upload headroom (90m): must exceed the
-    # wait budget below, since a concurrent ci.yml iOS run can legitimately
-    # hold the lock for most of its own wait window before this job's build
-    # and TestFlight upload ever start.
-    timeout-minutes: 150
+    # Release-gate wait (62m) + lock-wait budget (60m) + build/upload headroom
+    # (90m): must exceed the wait budgets below, since a concurrent ci.yml iOS
+    # run can legitimately hold the lock for most of its own wait window before
+    # this job's build and TestFlight upload ever start.
+    timeout-minutes: 212  # limit: 150 for the lock wait and build plus the gate's 62-minute MAX_WAIT_S (platform .github/actions/release-gate)
+    environment: codemonet-testflight-production
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+
+      # Signing secrets live in SSM, readable only by the gated TestFlight role (platform#694).
+      # Platform's actions are private, so this public repository checks out their scripts at a
+      # pinned commit and runs them, before the lock so waiting for Daniel's tap never holds the Mac.
+      - name: Check out Platform's release gate and SSM reader
+        uses: actions/checkout@v6
+        with:
+          repository: dmfenton/platform
+          ref: 4970457979dc9c3c51ca2c91b8af003344d9894e # platform#708
+          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          persist-credentials: false
+          path: .fenton-release-gate
+          sparse-checkout: |
+            .github/actions/release-gate
+            .github/actions/ssm-secrets
+      - name: Get signing access (Daniel's Face ID)
+        run: python3 .fenton-release-gate/.github/actions/release-gate/release_gate_client.py github-actions-codemonet-testflight us-east-1
+      - name: Read signing secrets from SSM
+        env:
+          SSM_PREFIX: /codemonet/ci
+          SSM_NAMES: APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY_P8 IOS_DISTRIBUTION_CERT_P12 IOS_DISTRIBUTION_CERT_PASSWORD
+          SSM_REGION: us-east-1
+        run: python3 .fenton-release-gate/.github/actions/ssm-secrets/ssm_secrets.py
 
       - name: Acquire shared macOS CI lock
         env:
@@ -181,8 +208,8 @@ jobs:
       - name: Set up shared iOS signing
         uses: ./.platform-actions/.github/actions/isolated-ios-signing
         with:
-          certificate-p12-base64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12 }}
-          certificate-password: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          certificate-p12-base64: ${{ env.IOS_DISTRIBUTION_CERT_P12 }}
+          certificate-password: ${{ env.IOS_DISTRIBUTION_CERT_PASSWORD }}
           # The dedicated-signing runner account; the action refuses to sign
           # on a self-hosted runner unless it runs as this user.
           expected-user: fenton-ci
@@ -199,9 +226,9 @@ jobs:
       - name: Build and upload to TestFlight
         working-directory: ios
         env:
-          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ env.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ env.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ env.APP_STORE_CONNECT_API_KEY_P8 }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           ITC_TEAM_ID: ${{ secrets.ITC_TEAM_ID }}
