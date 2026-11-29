@@ -208,12 +208,34 @@ def gh(*args: str) -> Any:
 
 
 def origin_repo() -> str:
-    """owner/name from origin; `gh repo view` needs GraphQL, which cloud sessions lack."""
+    """The repository's current owner/name, looked up over REST from the origin remote.
+
+    A clone made before a rename keeps the old name in its remote; git pushes follow GitHub's
+    redirect but API paths built from that name do not, so ask the API for `full_name`.
+    `gh repo view` needs GraphQL, which cloud sessions lack.
+    """
     url = subprocess.check_output(["git", "remote", "get-url", "origin"], text=True).strip()
     match = ORIGIN.search(url)
     if not match:
         raise SystemExit("Cannot read owner/name from the origin remote; pass --repo.")
-    return match[1]
+    return canonical_repo(match[1])
+
+
+def canonical_repo(remote: str) -> str:
+    """`full_name` for the remote's owner/name, which follows a rename; a clear hint if it fails."""
+    lookup = subprocess.run(
+        ["gh", "api", f"repos/{remote}", "--jq", ".full_name"], capture_output=True, text=True
+    )
+    name = lookup.stdout.strip()
+    if lookup.returncode or not name:
+        raise SystemExit(
+            f"Cannot look up {remote} (the origin remote) through the GitHub API. If the "
+            "repository was renamed, pass --repo <owner>/<current name> or update the remote "
+            "with `git remote set-url origin <new URL>`."
+        )
+    if name != remote:
+        print(f"The origin remote names {remote}; using its current name {name}.")
+    return name
 
 
 def pages(resource: str) -> list[Json]:
