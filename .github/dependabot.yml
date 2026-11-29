@@ -20,6 +20,8 @@ updates:
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
+      # The review kit moves this pin (dmfenton/platform tools/review-kit); never one copy alone.
+      - dependency-name: "dmfenton/codex-review-gate*"
 
   - package-ecosystem: npm
     directory: /
