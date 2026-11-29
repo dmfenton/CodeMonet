@@ -43,7 +43,7 @@ jobs:
           (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
             (contains(github.event.comment.body, '@codex review') ||
               contains(github.event.changes.body.from, '@codex review')))))
-    uses: dmfenton/codex-review-gate/.github/workflows/codex-review-gate.yml@16fc7932f33f6014292c5a11790cdeb3db2d57b7
+    uses: dmfenton/codex-review-gate/.github/workflows/codex-review-gate.yml@d84709343bb97a63c9ffe4c79620a46aa71daf29
     with:
       pr_number: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number || '0' }}
       # Runs that execute this file as defined on main go to the persistent control lane
