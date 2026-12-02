@@ -31,21 +31,6 @@ def create_access_token(user_id: str, email: str) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def create_refresh_token(user_id: str) -> str:
-    """Create a long-lived refresh token."""
-    if not settings.jwt_secret:
-        raise TokenError("JWT_SECRET not configured")
-
-    expire = datetime.now(UTC) + timedelta(days=settings.jwt_refresh_token_expire_days)
-    payload = {
-        "sub": user_id,
-        "type": "refresh",
-        "exp": expire,
-        "iat": datetime.now(UTC),
-    }
-    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
-
-
 def decode_token(token: str) -> dict[str, Any]:
     """Decode and validate a JWT token.
 
@@ -67,7 +52,7 @@ def get_user_id_from_token(token: str, expected_type: str = "access") -> str:
 
     Args:
         token: The JWT token string
-        expected_type: Expected token type ("access" or "refresh")
+        expected_type: Expected token type (dev tokens are "access")
 
     Returns:
         The user ID (UUID string) from the token

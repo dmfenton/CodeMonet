@@ -20,7 +20,9 @@ after the resource-server boundary succeeds. WebSocket authentication uses the s
 
 ## Production boundaries
 
-- Password, local magic-link, local code-verification, and app-local refresh endpoints return 404.
+- CodeMonet has no sign-in of its own: the password, local magic-link, code-verification and
+  app-local refresh endpoints, their email sending and invite codes were removed on 2026-12-02.
+  `/auth/me` and `/auth/logout` remain.
 - The local HS256 token implementation remains development-only for fixtures and explicit dev
   tokens.
 - Platform libraries come from a Platform release tag; `server/uv.lock` and the Swift

@@ -2,7 +2,9 @@
 
 ## Architecture
 
-- **SQLite** (via SQLAlchemy async): Auth only (users, invite codes)
+- **SQLite** (via SQLAlchemy async): Users only (each maps a Fenton Identity owner to a workspace). The `invite_codes`
+  and `magic_link_tokens` tables and `users.password_hash` are unused leftovers of the retired
+  local sign-in; new users get the unusable hash `!`. A later migration may drop them.
 - **Filesystem**: Per-user workspace data
 
 ## Database Location
@@ -38,13 +40,8 @@ agent_workspace/users/{user_id}/
 ## CLI Commands
 
 ```bash
-# Invite code management
-uv run python -m code_monet.cli invite create      # Create invite code
-uv run python -m code_monet.cli invite create -c 5 # Create 5 codes
-uv run python -m code_monet.cli invite list        # List all invite codes
-uv run python -m code_monet.cli invite revoke CODE # Revoke unused code
-
 # User management
+uv run python -m code_monet.cli user create EMAIL  # Add a user Fenton Identity signs in
 uv run python -m code_monet.cli user list          # List users with workspace summary
 uv run python -m code_monet.cli user list --all    # Include inactive users
 uv run python -m code_monet.cli user workspace 1   # Show workspace details for user ID 1
@@ -53,26 +50,7 @@ uv run python -m code_monet.cli user workspace 1   # Show workspace details for 
 uv run python -m code_monet.cli workspace list     # List all workspace directories
 ```
 
-## Creating Users Directly
+## Creating Users
 
-To create a user without an invite code (e.g., admin):
-
-```python
-# Run from server/ directory
-uv run python -c "
-import asyncio
-from code_monet.db import get_session, repository
-from code_monet.auth.password import hash_password
-
-async def create_user(email: str, password: str):
-    async with get_session() as session:
-        existing = await repository.get_user_by_email(session, email)
-        if existing:
-            print(f'User already exists: id={existing.id}')
-            return
-        user = await repository.create_user(session, email, hash_password(password))
-        print(f'Created user: {email} (id={user.id})')
-
-asyncio.run(create_user('admin@example.com', 'ChangeMe123!'))
-"
-```
+Sign-in belongs to Fenton Identity (`docs/auth.md`). A user row only maps the email's stable
+platform subject to a workspace, so `user create EMAIL` is all a new user needs here.

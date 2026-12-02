@@ -630,12 +630,12 @@ See [docs/infrastructure.md](docs/infrastructure.md) for the release flow, sleep
 
 ## Database & Storage
 
-- **SQLite** (via SQLAlchemy async): Auth only (users, invite codes)
+- **SQLite** (via SQLAlchemy async): Users only (each maps a Fenton Identity owner to a workspace)
 - **Filesystem**: Per-user workspace data at `agent_workspace/users/{user_id}/`
 
 ```bash
 uv run alembic upgrade head                        # Run migrations
-uv run python -m code_monet.cli invite create      # Create invite code
+uv run python -m code_monet.cli user create EMAIL  # Add a user Fenton Identity signs in
 uv run python -m code_monet.cli user list          # List users
 ```
 
