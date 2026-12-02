@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from code_monet.db.models import CanvasShare, InviteCode, MagicLinkToken, User
+from code_monet.db.models import CanvasShare, User
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -20,13 +20,14 @@ def _ensure_utc(dt: datetime) -> datetime:
 # =============================================================================
 
 
-async def create_user(
-    session: AsyncSession,
-    email: str,
-    password_hash: str,
-) -> User:
+# Sign-in is Fenton Identity's (docs/auth.md): a user row maps a platform subject to its workspace and
+# holds no usable password. The column stays until a migration drops it.
+NO_PASSWORD = "!"
+
+
+async def create_user(session: AsyncSession, email: str) -> User:
     """Create a new user."""
-    user = User(email=email, password_hash=password_hash)
+    user = User(email=email, password_hash=NO_PASSWORD)
     session.add(user)
     await session.flush()
     return user
@@ -81,139 +82,6 @@ async def set_gallery_public(session: AsyncSession, user_id: str, public: bool) 
         user.gallery_public = public
         return True
     return False
-
-
-# =============================================================================
-# Invite Code Repository
-# =============================================================================
-
-
-async def create_invite_code(session: AsyncSession, code: str) -> InviteCode:
-    """Create a new invite code."""
-    invite = InviteCode(code=code)
-    session.add(invite)
-    await session.flush()
-    return invite
-
-
-async def get_invite_code(session: AsyncSession, code: str) -> InviteCode | None:
-    """Get invite code by code string."""
-    result = await session.execute(select(InviteCode).where(InviteCode.code == code))
-    return result.scalar_one_or_none()
-
-
-async def list_invite_codes(session: AsyncSession) -> list[InviteCode]:
-    """List all invite codes, ordered by creation date."""
-    result = await session.execute(select(InviteCode).order_by(InviteCode.created_at.desc()))
-    return list(result.scalars().all())
-
-
-async def use_invite_code(
-    session: AsyncSession,
-    code: str,
-    user_id: str,
-) -> InviteCode | None:
-    """Mark an invite code as used. Returns None if code doesn't exist or already used."""
-    invite = await get_invite_code(session, code)
-    if invite is None or invite.used_at is not None:
-        return None
-    invite.used_at = datetime.now(UTC)
-    invite.used_by_user_id = user_id
-    return invite
-
-
-async def revoke_invite_code(session: AsyncSession, code: str) -> bool:
-    """Delete an unused invite code. Returns True if code existed and was unused."""
-    invite = await get_invite_code(session, code)
-    if invite is None:
-        return False
-    if invite.used_at is not None:
-        return False  # Don't revoke already-used codes
-    await session.delete(invite)
-    return True
-
-
-# =============================================================================
-# Magic Link Token Repository
-# =============================================================================
-
-
-async def create_magic_link_token(
-    session: AsyncSession,
-    token: str,
-    code: str,
-    email: str,
-    expires_at: datetime,
-    platform: str = "app",
-) -> MagicLinkToken:
-    """Create a new magic link token with verification code."""
-    magic_link = MagicLinkToken(
-        token=token, code=code, email=email, expires_at=expires_at, platform=platform
-    )
-    session.add(magic_link)
-    await session.flush()
-    return magic_link
-
-
-async def get_magic_link_token(session: AsyncSession, token: str) -> MagicLinkToken | None:
-    """Get magic link token by token string."""
-    result = await session.execute(select(MagicLinkToken).where(MagicLinkToken.token == token))
-    return result.scalar_one_or_none()
-
-
-async def use_magic_link_token(session: AsyncSession, token: str) -> MagicLinkToken | None:
-    """Mark a magic link token as used. Returns None if token doesn't exist, expired, or already used."""
-    magic_link = await get_magic_link_token(session, token)
-    if magic_link is None:
-        return None
-    if magic_link.used_at is not None:
-        return None  # Already used
-    if _ensure_utc(magic_link.expires_at) < datetime.now(UTC):
-        return None  # Expired
-    magic_link.used_at = datetime.now(UTC)
-    return magic_link
-
-
-async def get_magic_link_by_code(
-    session: AsyncSession, email: str, code: str
-) -> MagicLinkToken | None:
-    """Get magic link token by email and code."""
-    result = await session.execute(
-        select(MagicLinkToken).where(
-            MagicLinkToken.email == email,
-            MagicLinkToken.code == code,
-        )
-    )
-    return result.scalar_one_or_none()
-
-
-async def use_magic_link_code(
-    session: AsyncSession, email: str, code: str
-) -> MagicLinkToken | None:
-    """Mark a magic link token as used by code. Returns None if not found, expired, or already used."""
-    magic_link = await get_magic_link_by_code(session, email, code)
-    if magic_link is None:
-        return None
-    if magic_link.used_at is not None:
-        return None  # Already used
-    if _ensure_utc(magic_link.expires_at) < datetime.now(UTC):
-        return None  # Expired
-    magic_link.used_at = datetime.now(UTC)
-    return magic_link
-
-
-async def cleanup_expired_magic_links(session: AsyncSession) -> int:
-    """Delete expired magic link tokens. Returns count of deleted tokens."""
-    from typing import cast
-
-    from sqlalchemy import CursorResult, delete
-
-    result = await session.execute(
-        delete(MagicLinkToken).where(MagicLinkToken.expires_at < datetime.now(UTC))
-    )
-    # DELETE returns CursorResult which has rowcount
-    cursor_result = cast(CursorResult[tuple[()]], result)
-    return cursor_result.rowcount or 0
 
 
 # =============================================================================

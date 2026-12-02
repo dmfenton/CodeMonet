@@ -130,7 +130,7 @@ box logs drawing-agent                          # last 200 lines of docker logs
 box logs drawing-agent --follow                 # stream
 box logs drawing-agent --since 6h --grep ERROR  # CloudWatch, current container
 box run --command 'docker restart drawing-agent'
-box run --command 'docker exec drawing-agent /app/server/.venv/bin/python -m code_monet.cli invite create'
+box run --command 'docker exec drawing-agent /app/server/.venv/bin/python -m code_monet.cli user list'
 box shell
 ```
 

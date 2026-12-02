@@ -630,12 +630,12 @@ See [docs/infrastructure.md](docs/infrastructure.md) for the release flow, sleep
 
 ## Database & Storage
 
-- **SQLite** (via SQLAlchemy async): Auth only (users, invite codes)
+- **SQLite** (via SQLAlchemy async): Users only (each maps a Fenton Identity owner to a workspace)
 - **Filesystem**: Per-user workspace data at `agent_workspace/users/{user_id}/`
 
 ```bash
 uv run alembic upgrade head                        # Run migrations
-uv run python -m code_monet.cli invite create      # Create invite code
+uv run python -m code_monet.cli user create EMAIL  # Add a user Fenton Identity signs in
 uv run python -m code_monet.cli user list          # List users
 ```
 
@@ -645,14 +645,16 @@ See [docs/database.md](docs/database.md) for full CLI commands and workspace det
 
 ## Authentication
 
-**Magic Link (default):** Email -> SES -> Universal Link -> JWT
+Fenton Identity is the only sign-in (OAuth with PKCE; its link arrives by email and opens the app
+through a Universal Link). CodeMonet verifies the platform access token and maps it to an existing
+user (`cli user create EMAIL`). `JWT_SECRET` is needed only for development `/auth/dev-token` tokens:
 
 ```bash
 JWT_SECRET=<generate with: python -c "import secrets; print(secrets.token_hex(32))">
 APPLE_TEAM_ID=PG5D259899
 ```
 
-See [docs/auth.md](docs/auth.md) for API examples and Universal Links setup.
+See [docs/auth.md](docs/auth.md) for the flow and Universal Links setup.
 
 ---
 

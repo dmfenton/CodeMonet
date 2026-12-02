@@ -21,11 +21,7 @@ async def get_dev_token() -> dict[str, str]:
         dev_email = "dev@local.test"
         dev_user = await repository.get_user_by_email(session, dev_email)
         if not dev_user:
-            from code_monet.auth.password import hash_password
-
-            dev_user = await repository.create_user(
-                session, dev_email, hash_password("devpassword")
-            )
+            dev_user = await repository.create_user(session, dev_email)
 
     token = create_access_token(dev_user.id, dev_user.email)
     return {"access_token": token, "user_id": str(dev_user.id)}

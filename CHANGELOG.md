@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- The retired local sign-in: password signup/signin, app-local refresh, magic links and 6-digit codes (already 404 in production), their SES email sending, invite codes and the `invite` CLI, and the bcrypt/passlib dependency. Fenton Identity is the only sign-in; `user create EMAIL` adds a user. Tables are left in place for a later migration.
+
 ### Changed
 
 - Every release waits for Daniel's Face ID: `release.yml` and `publish-tenant-manifest.yml` get their AWS role from Platform's release gate (platform#696) after his tap on the run, instead of directly from GitHub OIDC.
