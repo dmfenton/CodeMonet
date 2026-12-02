@@ -153,3 +153,20 @@ async def test_new_user_holds_no_usable_password() -> None:
 
     assert user.email == "owner@example.com"
     assert user.password_hash == repository.NO_PASSWORD
+
+
+@pytest.mark.asyncio
+async def test_user_create_refuses_an_email_that_maps_to_an_existing_subject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from code_monet import cli
+
+    existing = User(id="u1", email="owner@example.com", password_hash="!", is_active=True)
+    create = AsyncMock()
+    monkeypatch.setattr("code_monet.db.get_session", lambda: _SessionContext())
+    monkeypatch.setattr(repository, "list_users", AsyncMock(return_value=[existing]))
+    monkeypatch.setattr(repository, "create_user", create)
+
+    with pytest.raises(ValueError, match="already exists"):
+        await cli._create_user_async("  OWNER@example.com ")
+    create.assert_not_called()
