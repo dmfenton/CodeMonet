@@ -77,6 +77,7 @@ def confine(policy: Policy, *, max_abi: int | None = None) -> int:
         raise SandboxError(f"Landlock ABI {abi} < {_MIN_LANDLOCK_ABI}")
     _own_session()
     _prctl(_PR_SET_NO_NEW_PRIVS, 1)
+    _drop_capabilities()
     _landlock(policy, abi)
     _seccomp(policy)
     return abi
@@ -86,6 +87,37 @@ def _own_session() -> None:
     """Leave the parent's session and process group, so kill(0) reaches only us."""
     if os.getsid(0) != os.getpid():
         os.setsid()
+
+
+# --- Capabilities --------------------------------------------------------------
+
+_PR_CAPBSET_DROP = 24
+_PR_CAP_AMBIENT = 47
+_PR_CAP_AMBIENT_CLEAR_ALL = 4
+_LINUX_CAPABILITY_VERSION_3 = 0x20080522
+_SYS_CAPSET = {"x86_64": 126, "aarch64": 91}
+
+
+def _drop_capabilities() -> None:
+    """Hold no capabilities, as production's unprivileged `appuser` already does.
+
+    A process run as root (a Claude cloud session's tests, a root container) keeps
+    CAP_SYS_PTRACE through confinement, and with it can read the server's
+    /proc/<pid>/environ in spite of Landlock (CodeMonet#407). Empty the bounding set
+    where CAP_SETPCAP allows it, so a root execve regains nothing, then clear the
+    ambient, effective, permitted and inheritable sets; lowering is always allowed.
+    """
+    with open("/proc/sys/kernel/cap_last_cap") as f:
+        last = int(f.read())
+    for cap in range(last + 1):
+        _libc.prctl(
+            ctypes.c_int(_PR_CAPBSET_DROP), ctypes.c_ulong(cap), 0, 0, 0
+        )  # EPERM without CAP_SETPCAP
+    _prctl(_PR_CAP_AMBIENT, _PR_CAP_AMBIENT_CLEAR_ALL)
+    header = struct.pack("@Ii", _LINUX_CAPABILITY_VERSION_3, 0)
+    _syscall(
+        _SYS_CAPSET[platform.machine()], header, bytes(24)
+    )  # two zeroed __user_cap_data_struct
 
 
 # --- Landlock ------------------------------------------------------------------
