@@ -46,6 +46,11 @@ on a host shared by every tenant; we chose not to widen that kernel surface.)
   PID 1, the server, their process groups, or everyone (`-1`). Optionally no
   network sockets but `AF_UNIX`, and no new processes (threads still work).
 - The confined process starts its own session, so `kill(0)` reaches only it.
+- It holds no capabilities: the ambient, effective, permitted and inheritable sets
+  are cleared, and the bounding set too where `CAP_SETPCAP` allows. Production's
+  `appuser` has none anyway; a process run as root (a Claude cloud session's
+  tests) would otherwise keep `CAP_SYS_PTRACE` and read the server's
+  `/proc/<pid>/environ` in spite of Landlock (CodeMonet#407).
 
 `confine()` must run single-threaded, before any untrusted code, and raises
 (`SandboxError`) if it cannot apply the policy: on Linux, runs fail closed.
