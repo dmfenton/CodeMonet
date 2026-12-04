@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The server image's base moves to Platform's refreshed shared Python runtime (`fenton-python-runtime@sha256:68cb43e1…`, platform run 47322134716), which carries the fixed busybox 1.37.0-r32, OpenSSL 3.5.10-r0 and krb5 1.22.3-r0.
+
 ### Removed
 
 - The retired local sign-in: password signup/signin, app-local refresh, magic links and 6-digit codes (already 404 in production), their SES email sending, invite codes and the `invite` CLI, and the bcrypt/passlib dependency. Fenton Identity is the only sign-in; `user create EMAIL` adds a user. Tables are left in place for a later migration.
