@@ -31,7 +31,7 @@ Face ID (owner decision 2026-11-28): Platform's release gate client, checked out
 because this public repository cannot use Platform's private actions, asks
 `approve.dmfenton.net/api/release` for `github-actions-codemonet-release` and gets it only after his
 one tap on the run (a redeploy of a commit he approved in the last 90 days needs none). The job's
-timeout includes the gate's 62-minute wait; an untapped run fails and a rerun asks again.
+timeout includes the gate's 62-minute wait; an untapped run fails and a rerun asks again. The step lists the commits the run ships since the last release approved for that workflow, read with the job's own token (platform#914). The client step passes `GITHUB_TOKEN` for that.
 `publish-tenant-manifest.yml` does the same. Then the workflow:
 
 1. Runs server tests
