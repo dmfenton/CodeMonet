@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: dmfenton/platform
-          ref: 3eb101ae6737b3e832c49010a578bdc9cfda12fa # platform#519
+          ref: d401e649e75e9a7a282da43a25247f045c917805 # platform#913
           ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
           persist-credentials: false
           path: .fenton-platform
