@@ -7,7 +7,7 @@
 # action's README).
 # Usage: DEPLOY_DOCUMENT=... DEPLOY_PARAMETERS=... bash scripts/ci/platform-release.sh
 set -euo pipefail
-PLATFORM_RELEASE_COMMIT=c515f0d57244f825dce5f350ef27f6a253934df8 # platform#894
+PLATFORM_RELEASE_COMMIT=bd1e2ac647a6e8c27fc46dc68de66e5685d29cf2 # platform#916
 dest="$RUNNER_TEMP/platform-release-$PLATFORM_RELEASE_COMMIT"
 if [[ ! -d "$dest" ]]; then
   git init -q "$dest"
