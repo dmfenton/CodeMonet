@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Releases reach the Mac mini home host through Platform's release step (platform#894): each SSM step names its home-host key, so with EC2 on standby or stopped the run publishes the tag and waits until the mini reports it applied, instead of failing on the stopped instance.
+
 ### Security
 
 - The server image's base moves to Platform's refreshed shared Python runtime (`fenton-python-runtime@sha256:68cb43e1…`, platform run 47322134716), which carries the fixed busybox 1.37.0-r32, OpenSSL 3.5.10-r0 and krb5 1.22.3-r0.

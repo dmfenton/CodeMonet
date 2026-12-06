@@ -47,6 +47,12 @@ def test_release_deploys_unique_artifact_from_exact_source() -> None:
         "DEPLOY_DOCUMENT: Compute-DeployCodeMonet"
     )
     assert "aws ssm send-command" not in workflow
+    # Each step names its home-host key, so while the Mac mini is primary (EC2 standby or
+    # stopped) Platform's step publishes it and waits until the mini reports it applied.
+    tag = "${{ steps.version.outputs.artifact_tag }}"
+    for key in ("codemonet_migrate", "codemonet_deploy"):
+        assert f"HOME_RELEASE_KEY: {key}\n          HOME_RELEASE_VALUE: {tag}" in workflow
+    assert "/fenton-home/prod/release/" not in workflow
     helper = (ROOT / "scripts/ci/platform-release.sh").read_text()
     assert ".github/actions/deploy-release/deploy_release.py" in helper
     assert "PLATFORM_RELEASE_COMMIT=" in helper

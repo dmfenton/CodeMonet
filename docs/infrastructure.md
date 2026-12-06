@@ -39,13 +39,16 @@ timeout includes the gate's 62-minute wait; an untapped run fails and a rerun as
 3. Builds the backend Docker image (it carries `web/dist/prerender`) and pushes it to AWS ECR
 4. Runs database migrations via SSM (`Compute-MigrateCodeMonet`)
 5. Creates GitHub Release with changelog
-6. Deploys to EC2 via SSM (`Compute-DeployCodeMonet`): recreates `drawing-agent`, health-gates it, proves it has no AWS path, then warms nginx's public cache
+6. Deploys via SSM (`Compute-DeployCodeMonet`): recreates `drawing-agent`, health-gates it, proves it has no AWS path, then warms nginx's public cache
 7. Verifies `/api/version` reports the new version and nginx serves the pre-rendered `/gallery`
-8. Before step 7, writes the same artifact tag to `/fenton-home/prod/release/codemonet_migrate` and `codemonet_deploy`; the platform's home host (`ops/home-host`) runs that release only while it is the primary host
 
 Steps 4 and 6 run Platform's shared release step (its `deploy-release` action's script, fetched at
 the commit pinned in `scripts/ci/platform-release.sh`, since this public repository cannot use the
-private action directly).
+private action directly), each with its home-host key (`codemonet_migrate`, `codemonet_deploy`).
+Since 2026-12-06 the Platform Mac mini home host is production and EC2 is a standby: the step sees
+EC2 report standby (or EC2 stopped), writes the artifact tag to `/fenton-home/prod/release/<key>`,
+and waits until `/fenton-home/prod/status` reports that tag applied on the mini (platform#894 or
+later). While EC2 is primary it deploys there first and then publishes the key.
 
 The platform's operations release must ship first whenever this repo's release
 depends on a new edge or host contract (see the platform runbook).
