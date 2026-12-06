@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Release approvals list the commits each run ships since the last release approved for that workflow: the release gate client moves to platform#914 and gets the job's `GITHUB_TOKEN`.
 - Releases reach the Mac mini home host through Platform's release step (platform#894): each SSM step names its home-host key, so with EC2 on standby or stopped the run publishes the tag and waits until the mini reports it applied, instead of failing on the stopped instance.
 
 ### Security
