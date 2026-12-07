@@ -36,7 +36,13 @@ def _is_fresh(connection: Connection) -> bool:
 
 
 def _create_schema(connection: Connection) -> None:
+    # create_all skips a table that exists, indexes included. A Postgres build commits each
+    # statement alone, so one interrupted between CREATE TABLE and CREATE INDEX would otherwise
+    # be stamped without its unique indexes: create each missing index explicitly.
     Base.metadata.create_all(connection)
+    for table in Base.metadata.sorted_tables:
+        for index in table.indexes:
+            index.create(connection, checkfirst=True)
 
 
 async def prepare_database(database_url: str) -> str:

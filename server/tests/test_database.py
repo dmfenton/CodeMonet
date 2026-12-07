@@ -259,7 +259,15 @@ class TestInterruptedBuild:
         engine = create_engine_instance(database_url)
         try:
             async with engine.begin() as connection:
-                await connection.run_sync(User.__table__.create)  # type: ignore[attr-defined]
+                # Stopped between CREATE TABLE users and its unique index on email.
+                timestamp = "DATETIME" if database_url.startswith("sqlite") else "TIMESTAMPTZ"
+                await connection.execute(
+                    text(
+                        "CREATE TABLE users (id VARCHAR(36) NOT NULL PRIMARY KEY, email VARCHAR(255)"
+                        " NOT NULL, is_active BOOLEAN NOT NULL, gallery_public BOOLEAN NOT NULL,"
+                        f" created_at {timestamp} NOT NULL)"
+                    )
+                )
         finally:
             await engine.dispose()
 
