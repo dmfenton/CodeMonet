@@ -80,7 +80,9 @@ async def run_async_migrations() -> None:
     async with connectable.connect() as connection:
         if connection.dialect.name != "sqlite":
             # Aurora DSQL runs one DDL per transaction and keeps DDL apart from DML: on
-            # Postgres-family databases every migration statement commits on its own.
+            # Postgres-family databases every migration statement commits on its own. A migration
+            # that fails partway there leaves its earlier statements applied and the revision
+            # unchanged, so write each step to be safe to rerun.
             connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
         await connection.run_sync(do_run_migrations)
 

@@ -3,8 +3,10 @@
 Sign-in has been Fenton Identity's alone since the platform auth move (docs/auth.md): no code
 reads or writes invite_codes or magic_link_tokens, and a user row holds no usable password.
 The two tables go now. users.password_hash gets a server default so this release stops writing
-it while the previous release (which still writes and reads it) keeps working; a follow-up
-migration drops the column after this one ships (code_monet.db.models.RETIRED_COLUMNS).
+it while an already-running previous release (which still writes and reads it) keeps working
+through the switch; a follow-up migration drops the column after this one ships, where it
+exists (code_monet.db.models.RETIRED_COLUMNS). The previous image cannot start on a database at
+009 (it does not know the revision), so a rollback runs `alembic downgrade 008` first.
 
 Revision ID: 009
 Revises: 008
@@ -37,12 +39,19 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("users") as batch_op:
-        batch_op.alter_column(
-            "password_hash",
-            existing_type=sa.String(length=255),
-            existing_nullable=False,
-            server_default=None,
+    users = {column["name"] for column in sa.inspect(op.get_bind()).get_columns("users")}
+    if "password_hash" in users:
+        with op.batch_alter_table("users") as batch_op:
+            batch_op.alter_column(
+                "password_hash",
+                existing_type=sa.String(length=255),
+                existing_nullable=False,
+                server_default=None,
+            )
+    else:  # built from the models (code_monet.db.schema): the column never existed
+        op.add_column(
+            "users",
+            sa.Column("password_hash", sa.String(length=255), nullable=False, server_default="!"),
         )
     op.create_table(
         "invite_codes",

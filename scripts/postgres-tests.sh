@@ -35,7 +35,8 @@ if [[ "$(id -u)" == 0 ]]; then
 fi
 
 pg_bin="$(find_bin)"
-work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/codemonet-pg.XXXXXX")"
+# /tmp, not a Mac $TMPDIR: the socket path must stay under 104 bytes.
+work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/codemonet-pg.XXXXXX")"
 port=55433
 
 cleanup() {

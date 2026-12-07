@@ -249,3 +249,21 @@ class TestWriteRetry:
         async with factory() as session:
             user = await repository.get_user_by_id(session, user_id)
         assert user is not None and user.gallery_public is True and user.is_active is False
+
+
+class TestInterruptedBuild:
+    @pytest.mark.asyncio
+    async def test_a_build_stopped_before_its_stamp_completes_on_restart(
+        self, database_url: str
+    ) -> None:
+        engine = create_engine_instance(database_url)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(User.__table__.create)  # type: ignore[attr-defined]
+        finally:
+            await engine.dispose()
+
+        assert await prepare_database(database_url) == "created"
+        drift, revision = await _drift_and_revision(database_url)
+        assert drift == []
+        assert revision == _head()

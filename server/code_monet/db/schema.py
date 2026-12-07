@@ -1,7 +1,7 @@
 """Bring the database schema to head at startup.
 
-An existing database replays the Alembic chain. A fresh one gets today's models directly and is
-stamped at head, so a new Postgres or Aurora DSQL database never replays the old SQLite-era
+An existing database replays the Alembic chain. A fresh one (no alembic_version) gets today's
+models directly and is stamped at head, so a new Postgres or Aurora DSQL database never replays the old SQLite-era
 migrations (table rebuilds, batch ALTERs) that DSQL cannot run. Postgres-family databases build
 the schema with each statement in its own transaction (DSQL allows one DDL per transaction).
 """
@@ -30,8 +30,9 @@ def include_object(
 
 
 def _is_fresh(connection: Connection) -> bool:
-    inspector = inspect(connection)
-    return not inspector.has_table("alembic_version") and not inspector.has_table("users")
+    # No alembic_version: never migrated, or a build that stopped before its stamp. create_all
+    # skips tables that already exist, so a retried build completes instead of replaying 001.
+    return not inspect(connection).has_table("alembic_version")
 
 
 def _create_schema(connection: Connection) -> None:

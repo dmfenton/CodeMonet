@@ -49,7 +49,8 @@ class CanvasShare(Base):
     user: Mapped["User"] = relationship("User")
 
 
-# Columns still in the database that no model maps: the previous release reads or writes them,
-# so a later migration drops them once this release has shipped. alembic/env.py leaves them out
-# of `alembic check`.
+# Columns still in a migrated database that no model maps: the previous release reads or writes
+# them, so a later migration drops them once this release has shipped. A database built fresh
+# from the models never had them, so that migration drops each only where it exists.
+# alembic/env.py leaves them out of `alembic check`.
 RETIRED_COLUMNS: frozenset[tuple[str, str]] = frozenset({("users", "password_hash")})
