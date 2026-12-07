@@ -8,11 +8,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_monet.auth.dependencies import CurrentUser
 from code_monet.canvas import render_path_to_svg_d
 from code_monet.config import settings
-from code_monet.db import CanvasShare, get_session, repository
+from code_monet.db import CanvasShare, get_session, repository, write_transaction
 from code_monet.rendering import options_for_share_preview, render_strokes_async
 from code_monet.types import DrawingStyleType, Path, get_style_config
 from code_monet.workspace import WorkspaceState
@@ -56,37 +57,29 @@ async def create_share(request: CreateShareRequest, user: CurrentUser) -> ShareR
     if strokes is None:
         raise HTTPException(status_code=404, detail="Piece not found in gallery")
 
-    async with get_session() as session:
-        # Check if share already exists for this piece
+    async def find_or_create(session: AsyncSession) -> CanvasShare:
+        # Reuse the piece's existing share; otherwise create one.
         existing = await repository.get_canvas_share_by_user_piece(
             session, user.id, request.piece_number
         )
         if existing:
-            return ShareResponse(
-                token=existing.token,
-                url=f"{settings.magic_link_base_url}/s/{existing.token}",
-                piece_number=existing.piece_number,
-                title=existing.title,
-                created_at=existing.created_at.isoformat(),
-            )
-
-        # Create new share
-        token = generate_share_token()
-        share = await repository.create_canvas_share(
+            return existing
+        return await repository.create_canvas_share(
             session,
-            token=token,
+            token=generate_share_token(),
             user_id=user.id,
             piece_number=request.piece_number,
             title=request.title,
         )
 
-        return ShareResponse(
-            token=share.token,
-            url=f"{settings.magic_link_base_url}/s/{share.token}",
-            piece_number=share.piece_number,
-            title=share.title,
-            created_at=share.created_at.isoformat(),
-        )
+    share = await write_transaction(find_or_create)
+    return ShareResponse(
+        token=share.token,
+        url=f"{settings.magic_link_base_url}/s/{share.token}",
+        piece_number=share.piece_number,
+        title=share.title,
+        created_at=share.created_at.isoformat(),
+    )
 
 
 @router.get("/my-shares", response_model=list[ShareResponse])
@@ -109,11 +102,13 @@ async def list_my_shares(user: CurrentUser) -> list[ShareResponse]:
 @router.delete("/{token}")
 async def delete_share(token: str, user: CurrentUser) -> dict[str, str]:
     """Delete a share link."""
-    async with get_session() as session:
-        deleted = await repository.delete_canvas_share(session, token, user.id)
-        if not deleted:
-            raise HTTPException(status_code=404, detail="Share not found or not owned by you")
-        return {"status": "deleted"}
+
+    async def delete(session: AsyncSession) -> bool:
+        return await repository.delete_canvas_share(session, token, user.id)
+
+    if not await write_transaction(delete):
+        raise HTTPException(status_code=404, detail="Share not found or not owned by you")
+    return {"status": "deleted"}
 
 
 # =============================================================================

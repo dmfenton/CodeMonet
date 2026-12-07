@@ -20,14 +20,9 @@ def _ensure_utc(dt: datetime) -> datetime:
 # =============================================================================
 
 
-# Sign-in is Fenton Identity's (docs/auth.md): a user row maps a platform subject to its workspace and
-# holds no usable password. The column stays until a migration drops it.
-NO_PASSWORD = "!"
-
-
 async def create_user(session: AsyncSession, email: str) -> User:
     """Create a new user."""
-    user = User(email=email, password_hash=NO_PASSWORD)
+    user = User(email=email)
     session.add(user)
     await session.flush()
     return user

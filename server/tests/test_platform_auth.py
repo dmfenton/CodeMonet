@@ -99,7 +99,7 @@ async def test_invalid_platform_token_is_rejected(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.asyncio
 async def test_platform_token_maps_one_existing_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    user = User(id="user-1", email="owner@example.com", password_hash="unused", is_active=True)
+    user = User(id="user-1", email="owner@example.com", is_active=True)
     claims = SimpleNamespace(
         household_id=settings.identity_household_id,
         subject_id=platform.platform_subject_for_email(user.email),
@@ -126,7 +126,7 @@ async def test_wrong_household_is_rejected(monkeypatch: pytest.MonkeyPatch) -> N
 async def test_production_dependency_uses_platform_verifier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    expected = User(id="user-1", email="owner@example.com", password_hash="unused")
+    expected = User(id="user-1", email="owner@example.com")
     resolver = AsyncMock(return_value=expected)
     monkeypatch.setattr(settings, "dev_mode", False)
     monkeypatch.setattr(dependencies, "user_for_platform_token", resolver)
@@ -146,24 +146,18 @@ def test_auth_router_serves_only_the_signed_in_user() -> None:
 
 
 @pytest.mark.asyncio
-async def test_new_user_holds_no_usable_password() -> None:
-    session = SimpleNamespace(add=lambda _: None, flush=AsyncMock())
-
-    user = await repository.create_user(session, "owner@example.com")  # type: ignore[arg-type]
-
-    assert user.email == "owner@example.com"
-    assert user.password_hash == repository.NO_PASSWORD
-
-
-@pytest.mark.asyncio
 async def test_user_create_refuses_an_email_that_maps_to_an_existing_subject(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from code_monet import cli
 
-    existing = User(id="u1", email="owner@example.com", password_hash="!", is_active=True)
+    existing = User(id="u1", email="owner@example.com", is_active=True)
     create = AsyncMock()
-    monkeypatch.setattr("code_monet.db.get_session", lambda: _SessionContext())
+
+    async def run_once(work: object) -> object:
+        return await work(object())  # type: ignore[operator]
+
+    monkeypatch.setattr("code_monet.db.write_transaction", run_once)
     monkeypatch.setattr(repository, "list_users", AsyncMock(return_value=[existing]))
     monkeypatch.setattr(repository, "create_user", create)
 

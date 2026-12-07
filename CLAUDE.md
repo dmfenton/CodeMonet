@@ -145,6 +145,7 @@ CI jobs only run when relevant code changes:
 | Job                | Runs when these paths change                     |
 | ------------------ | ------------------------------------------------ |
 | Server (Python)    | `server/**`                                      |
+| Server (Postgres)  | `server/**` (suite on a DSQL-shaped Postgres, `scripts/postgres-tests.sh`) |
 | Frontend (web)     | `web/**`, `shared/**`, `package*.json`            |
 | Replay Tests       | `web/**`, `shared/**`, `package*.json`            |
 | iOS (Swift)        | `ios/**`, pushes to `main` only (GitHub-hosted `macos-26`; check iOS locally before a PR) |
@@ -636,6 +637,9 @@ See [docs/infrastructure.md](docs/infrastructure.md) for the release flow, sleep
 
 - **SQLite** (via SQLAlchemy async): Users only (each maps a Fenton Identity owner to a workspace)
 - **Filesystem**: Per-user workspace data at `agent_workspace/users/{user_id}/`
+- **Ready for Aurora DSQL** (not moving): schema and queries also run on Postgres; writes go
+  through `write_transaction` (retries SQLSTATE 40001); no triggers, PL/pgSQL, `CREATE TYPE`,
+  temp tables or transactions over 3,000 rows. Rules in [docs/database.md](docs/database.md).
 
 ```bash
 uv run alembic upgrade head                        # Run migrations

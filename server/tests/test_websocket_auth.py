@@ -68,7 +68,7 @@ def _close_code(client: TestClient, url: str) -> tuple[int, str]:
 
 
 def _user(*, active: bool = True) -> User:
-    return User(id="user-1", email="owner@example.com", password_hash="unused", is_active=active)
+    return User(id="user-1", email="owner@example.com", is_active=active)
 
 
 def test_platform_token_is_accepted_in_production(

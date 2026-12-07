@@ -113,7 +113,7 @@ async def test_owner_thumbnail_route_serves_saved_thumbnail(
     app = FastAPI()
     app.include_router(gallery_routes.router)
     app.dependency_overrides[get_current_user] = lambda: User(
-        id=state.user_id, email="owner@example.com", password_hash="unused"
+        id=state.user_id, email="owner@example.com"
     )
     with TestClient(app) as client:
         response = client.get("/gallery/thumbnail/piece_000000.png")
