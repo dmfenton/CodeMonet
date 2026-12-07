@@ -10,12 +10,14 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from code_monet.config import settings
 from code_monet.db.models import Base
+from code_monet.db.schema import include_object
 
 # Alembic Config object
 config = context.config
 
-# Override sqlalchemy.url from settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Use settings' database unless the caller (code_monet.db.schema, tests) already chose one.
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", settings.database_url)
 
 # Interpret config file for Python logging — only for the alembic CLI. When the
 # server migrates at startup it passes configure_logger=False: fileConfig would
@@ -42,6 +44,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -52,7 +55,12 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Run migrations with a connection."""
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        include_object=include_object,
+        transaction_per_migration=True,
+    )
 
     with context.begin_transaction():
         context.run_migrations()
@@ -70,6 +78,10 @@ async def run_async_migrations() -> None:
     )
 
     async with connectable.connect() as connection:
+        if connection.dialect.name != "sqlite":
+            # Aurora DSQL runs one DDL per transaction and keeps DDL apart from DML: on
+            # Postgres-family databases every migration statement commits on its own.
+            connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
         await connection.run_sync(do_run_migrations)
 
     await connectable.dispose()

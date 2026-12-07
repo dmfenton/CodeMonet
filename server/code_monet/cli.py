@@ -107,17 +107,22 @@ async def _create_user_async(email: str) -> str:
     Platform tokens carry a subject derived from the normalized email, and a subject that matches
     two rows signs in neither, so an email equal to an existing one up to case or spaces is refused.
     """
+    from sqlalchemy.ext.asyncio import AsyncSession
+
     from code_monet.auth.platform import platform_subject_for_email
-    from code_monet.db import get_session, repository
+    from code_monet.db import repository, write_transaction
 
     email = email.strip()
     subject = platform_subject_for_email(email)
-    async with get_session() as session:
+
+    async def create(session: AsyncSession) -> str:
         users = await repository.list_users(session, active_only=False)
         if any(platform_subject_for_email(user.email) == subject for user in users):
             raise ValueError(f"User already exists: {email}")
         user = await repository.create_user(session, email)
         return user.id
+
+    return await write_transaction(create)
 
 
 @user_app.command("create")
