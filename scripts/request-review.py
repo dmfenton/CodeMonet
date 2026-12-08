@@ -204,13 +204,11 @@ def decision(
 ) -> tuple[bool, str]:
     """Whether a round may be requested; `stale` names reviewed commits that do not count."""
     landed = list(stale)
-    rounds = [
-        r
-        for r in completed_rounds(reviews, comments, review_comments)
-        if not any(_same_commit(r.commit, s) for s in landed)
-    ]
+    done = completed_rounds(reviews, comments, review_comments)
+    # A stale round still answered the request before it; only the budget leaves it out.
+    rounds = [r for r in done if not any(_same_commit(r.commit, s) for s in landed)]
     current = now or datetime.now(UTC)
-    block = _round_block(head, rounds) or _activity_block(rounds, comments, current)
+    block = _round_block(head, rounds) or _activity_block(done, comments, current)
     if block:
         return False, block
     return True, f"Ready for review round {len(rounds) + 1}/{ROUND_BUDGET}."

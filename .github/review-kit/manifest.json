@@ -3,12 +3,12 @@
     ".github/review-kit/review-gate.md": "ba5032ca04de2e47e51150ec0400f1cc684f700a1d4fac6b4d965c809dd710dd",
     ".github/workflows/codex-p1-gate.yml": "89e26913929e2bd233874b26ed64228d3b80bac9d8ab44245a6712cb591a5604",
     "scripts/audit-python-dependencies.sh": "f5f86f21d0b39caef234ae02c99a7888aced3a6941cab6abb54d3cd72f01a19f",
-    "scripts/request-review.py": "ce1a0dcadc55b06b9528a2f91e423a7350724f700990dca4e3d275bc84f31422"
+    "scripts/request-review.py": "5ef9931ea41d7323c2e306eaf2ca805d305da48b61518b73690b8ba9262e2e8d"
   },
   "params": {
     "control": true,
     "lane": "codemonet",
     "python_audit": true
   },
-  "platform_commit": "8732bb429b99e99978df8dabf774a29838a610dc"
+  "platform_commit": "343a7dff0efcd81ab8e0c5f3a66e4ed8131a833a"
 }
