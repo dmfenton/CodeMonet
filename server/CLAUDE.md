@@ -271,7 +271,7 @@ code_monet/
 ├── workspace/       # Per-user state management
 ├── types/           # Type definitions
 ├── routes/          # HTTP route handlers
-├── auth/            # Authentication (JWT, magic links)
+├── auth/            # Authentication (Fenton Identity tokens; dev-only JWT)
 ├── db/              # Database models and repository
 ├── share/           # Public sharing functionality
 └── *.py             # Core modules (config, rendering, etc.)
@@ -445,7 +445,7 @@ app.include_router(create_api_router())
 | `serve.py` | Production entrypoint (uvicorn the idle watcher can stop) |
 | `prerender.py` | Pre-rendered public site (pages + sitemap for nginx) |
 | `registry.py` | User orchestrator registry |
-| `cli.py` | CLI commands (invite, user, workspace) |
+| `cli.py` | CLI commands (user, workspace) |
 
 ## File Organization
 

@@ -236,6 +236,27 @@ print("PROBE " + json.dumps({{
         seen = json.loads(result["stdout"].split("PROBE ", 1)[1].splitlines()[0])
         assert {k for k, v in seen.items() if v == "allowed"} == {"write_cwd"}, seen
 
+    def test_confined_process_holds_no_capabilities(self) -> None:
+        code = textwrap.dedent(
+            """
+            import sys
+            from code_monet import sandbox
+            sandbox.confine(sandbox.Policy(read=(sys.prefix, sys.base_prefix, "/usr", "/lib", "/proc"), write=()))
+            print(open("/proc/self/status").read())
+            """
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=True
+        ).stdout
+        caps = dict(line.split(":\t") for line in out.splitlines() if line.startswith("Cap"))
+
+        assert {k: int(v, 16) for k, v in caps.items() if k != "CapBnd"} == {
+            "CapInh": 0,
+            "CapPrm": 0,
+            "CapEff": 0,
+            "CapAmb": 0,
+        }, caps
+
     def test_the_probe_detects_access_when_unconfined(self, tmp_path: Path) -> None:
         seen = _probe(tmp_path, 0, "none")
 

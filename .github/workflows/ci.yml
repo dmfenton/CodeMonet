@@ -53,6 +53,7 @@ jobs:
               - 'scripts/worktree-bootstrap.sh'
               - 'scripts/docker-build.sh'
               - 'scripts/ci/platform-git-access.sh'
+              - 'scripts/postgres-tests.sh'
               - '.github/workflows/**'
               - 'ios/fastlane/**'
               - 'ios/project.yml'
@@ -137,6 +138,44 @@ jobs:
           files: server/coverage.xml
           flags: server
         continue-on-error: true
+
+  server-postgres:
+    name: Server (Postgres)
+    # The server suite on a throwaway Postgres shaped like Aurora DSQL (docs/database.md,
+    # "Ready for Aurora DSQL"). GitHub-hosted ubuntu-latest ships the Postgres 16 server binaries
+    # (free for this public repository); the PR containers do not yet. Swap in Platform's
+    # dsql-standin action once it lands.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: changes
+    # Reads FENTON_PLATFORM_DEPLOY_KEY: never for fork PRs.
+    if: >-
+      needs.changes.outputs.server == 'true' &&
+      (github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Platform git access
+        env:
+          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        run: bash scripts/ci/platform-git-access.sh
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.3.2
+        with:
+          version: 'latest'
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        working-directory: server
+        run: uv sync --frozen --extra dev
+
+      - name: Run tests on Postgres
+        run: bash scripts/postgres-tests.sh
 
   app:
     name: Frontend
@@ -368,7 +407,7 @@ jobs:
     # Reads only job results; a hosted runner starts at once instead of booting a container.
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, server, app, replay, docker, ios]
+    needs: [changes, server, server-postgres, app, replay, docker, ios]
     if: always()
     steps:
       - name: Check job results
@@ -386,6 +425,7 @@ jobs:
           fi
           for result in \
             "${{ needs.server.result }}" \
+            "${{ needs['server-postgres'].result }}" \
             "${{ needs.app.result }}" \
             "${{ needs.replay.result }}" \
             "${{ needs.docker.result }}" \
