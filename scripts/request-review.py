@@ -14,6 +14,11 @@ comment that Codex never completed does not, so a failed attempt can be requeste
 that reported no P0/P1 finding is final, as in the gate, so no further round is requested.
 A request stops counting as pending once Codex answers it without a review (for example a setup
 error) or once it has gone unanswered for PENDING_TIMEOUT, so a lost request never blocks forever.
+A round on a stale head does not count: when the reviewed commit is already on the base branch or
+was the head of another merged PR, Codex reviewed work that had already landed, not this PR's
+change (platform#970: tasks#1340 opened on the squash-merged tip of #1336 after a rejected push).
+With --request, run from a checkout of the PR's repository, the script also refuses when the PR's
+head is not this checkout's HEAD, so an unpushed change never spends a round on an old head.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ import argparse
 import json
 import re
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -194,10 +200,15 @@ def decision(
     comments: list[Json],
     review_comments: list[Json],
     now: datetime | None = None,
+    stale: Iterable[str] = (),
 ) -> tuple[bool, str]:
-    rounds = completed_rounds(reviews, comments, review_comments)
+    """Whether a round may be requested; `stale` names reviewed commits that do not count."""
+    landed = list(stale)
+    done = completed_rounds(reviews, comments, review_comments)
+    # A stale round still answered the request before it; only the budget leaves it out.
+    rounds = [r for r in done if not any(_same_commit(r.commit, s) for s in landed)]
     current = now or datetime.now(UTC)
-    block = _round_block(head, rounds) or _activity_block(rounds, comments, current)
+    block = _round_block(head, rounds) or _activity_block(done, comments, current)
     if block:
         return False, block
     return True, f"Ready for review round {len(rounds) + 1}/{ROUND_BUDGET}."
@@ -205,6 +216,56 @@ def decision(
 
 def gh(*args: str) -> Any:
     return json.loads(subprocess.check_output(["gh", *args], text=True))
+
+
+def landed_elsewhere(repo: str, pr: int, base: str, commit: str) -> str | None:
+    """Why a reviewed commit is not this PR's work, or None when it is.
+
+    A commit already on the base branch, or the head of another PR merged into it, was
+    reviewed as work that had already landed (a PR opened after a rejected push still points at
+    the previous, merged branch tip), so its round reviewed none of this PR's change.
+    """
+    try:
+        pulls = gh("api", f"repos/{repo}/commits/{commit}/pulls")
+        status = gh("api", f"repos/{repo}/compare/{base}...{commit}").get("status")
+    except subprocess.CalledProcessError:
+        return None  # an unreadable commit (force-pushed away) keeps counting, as before
+    for other in pulls:
+        # Only a PR merged into the base counts: one merged into a feature branch has not landed.
+        target = (other.get("base") or {}).get("ref")
+        if other.get("number") != pr and other.get("merged_at") and target == base:
+            return f"it is the already-merged #{other['number']}"
+    if status in {"behind", "identical"}:
+        return f"it is already on {base}"
+    return None
+
+
+def stale_rounds(repo: str, pr: int, base: str, rounds: list[Outcome]) -> dict[str, str]:
+    """Reviewed commit -> reason, for every completed round that reviewed landed work."""
+    found = {}
+    for commit in dict.fromkeys(r.commit for r in rounds):
+        reason = landed_elsewhere(repo, pr, base, commit)
+        if reason:
+            found[commit] = reason
+    return found
+
+
+def local_head() -> str:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def head_problem(pr_head: str, local: str) -> str | None:
+    """Refuse to spend a round when the PR does not point at this checkout's commit."""
+    if not local or local == pr_head:
+        return None
+    return (
+        f"The PR's head is {pr_head[:12]} but this checkout's HEAD is {local[:12]}. Push HEAD "
+        "first (a rejected push leaves the PR on an old commit, which Codex would review instead "
+        "of your change), or run from the PR branch's checkout."
+    )
 
 
 def origin_repo() -> str:
@@ -296,7 +357,7 @@ def signed_in_user() -> Json | None:
     return user if isinstance(user, dict) else None
 
 
-def main() -> int:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -308,8 +369,48 @@ def main() -> int:
     )
     parser.add_argument("--repo", help="owner/name; defaults to the current checkout's repository")
     parser.add_argument("--base", default="main", help="required base branch (default main)")
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def review_allowed(repo: str, number: int, base: str, head: str) -> bool:
+    """Print the decision for a round on `head`, counting only rounds on this PR's own work."""
+    reviews = pages(f"repos/{repo}/pulls/{number}/reviews?per_page=100")
+    comments = pages(f"repos/{repo}/issues/{number}/comments?per_page=100")
+    review_comments = pages(f"repos/{repo}/pulls/{number}/comments?per_page=100")
+    stale = stale_rounds(repo, number, base, completed_rounds(reviews, comments, review_comments))
+    for commit, reason in stale.items():
+        print(f"Not counting the Codex round on {commit[:12]}: {reason}, not this PR's change.")
+    landed_head = landed_elsewhere(repo, number, base, head)
+    if landed_head:
+        print(
+            f"The PR's head {head[:12]} is not this PR's change: {landed_head}. Push the branch "
+            "with the change (a rejected push leaves the PR on the old tip), then request again."
+        )
+        return False
+    allowed, message = decision(head, reviews, comments, review_comments, stale=stale)
+    print(message.replace("<PR>", str(number)))
+    return allowed
+
+
+def post_request(repo: str, number: int, head: str, local: str) -> int:
+    """Post `@codex review` unless the checkout or the signed-in user would waste the round."""
+    problem = head_problem(head, local) or requester_problem(signed_in_user(), repo, number)
+    if problem:
+        print(problem)
+        return 1
+    endpoint = f"repos/{repo}/issues/{number}/comments"
+    post = ["gh", "api", "--method", "POST", endpoint, "-f", "body=@codex review", "--silent"]
+    subprocess.run(post, check=True)
+    print(f"Requested Codex review on {repo}#{number}.")
+    return 0
+
+
+def main() -> int:
+    args = parse_args()
     repo = args.repo or origin_repo()
+    # Only a checkout of the PR's repository has a HEAD to compare; --repo runs (the laptop's
+    # guarded request-review, from an empty directory) skip the check.
+    local = "" if args.repo else local_head()
     pr = gh("api", f"repos/{repo}/pulls/{args.pr}")
     if pr["state"] != "open" or pr["base"]["ref"] != args.base:
         print(f"Review requests require an open PR targeting {args.base}.")
@@ -325,25 +426,9 @@ def main() -> int:
             f"in a Claude cloud session `{ready}`) and request again."
         )
         return 1
-    allowed, message = decision(
-        pr["head"]["sha"],
-        pages(f"repos/{repo}/pulls/{args.pr}/reviews?per_page=100"),
-        pages(f"repos/{repo}/issues/{args.pr}/comments?per_page=100"),
-        pages(f"repos/{repo}/pulls/{args.pr}/comments?per_page=100"),
-    )
-    print(message.replace("<PR>", str(args.pr)))
-    if not allowed:
+    if not review_allowed(repo, args.pr, args.base, pr["head"]["sha"]):
         return 1
-    if args.request:
-        problem = requester_problem(signed_in_user(), repo, args.pr)
-        if problem:
-            print(problem)
-            return 1
-        endpoint = f"repos/{repo}/issues/{args.pr}/comments"
-        post = ["gh", "api", "--method", "POST", endpoint, "-f", "body=@codex review", "--silent"]
-        subprocess.run(post, check=True)
-        print(f"Requested Codex review on {repo}#{args.pr}.")
-    return 0
+    return post_request(repo, args.pr, pr["head"]["sha"], local) if args.request else 0
 
 
 if __name__ == "__main__":

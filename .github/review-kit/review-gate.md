@@ -16,7 +16,9 @@ review is always requested explicitly, right after the PR is ready.
    `python3 scripts/request-review.py <PR> --request`
    Without `--request` the script only reports whether a request is allowed. Never post
    `@codex review` by hand: the script refuses a draft, a head that already has a review, a review
-   that is running or pending, a third round, and a `gh` signed in as a bot (Codex ignores bots,
+   that is running or pending, a third round, a PR head that is not your checkout's `HEAD` (push
+   first: a rejected push leaves the PR on the old tip), a PR head that already landed (on `main`
+   or as another merged PR's head), and a `gh` signed in as a bot (Codex ignores bots,
    so request from the laptop or a cloud session, never from a runner host). On lilserver, whose
    `gh` is an App, the refusal prints the route: queue `request-review` for the laptop with
    dmfenton/machine's `scripts/approval-request.py submit --queue lilserver --action
@@ -28,7 +30,13 @@ review is always requested explicitly, right after the PR is ready.
    reviewed commit), rerun the checks, resolve those threads, and dispatch the gate:
    `python3 scripts/request-review.py <PR> --gate`. It uses the REST workflow dispatch, so it works
    in a Claude cloud session too (`gh workflow run` needs GraphQL, which those sessions lack).
-   Never request a third review or open a replacement PR to reset the budget.
+   Never request a third review or open a replacement PR to reset the budget. A round Codex spent
+   on a stale head (a commit already on `main` or another merged PR's head) is not counted, so the
+   script allows a real round on the pushed change (platform#970).
+   A P0/P1 the owner accepts without a fix (on a decision card) still fails the gate after its
+   thread is resolved, because the gate reads the latest review's findings. Record the decision on
+   the thread and in the PR body, then request round 2 on the next head (the commit that records
+   the decision is enough). Raise such a finding with the owner in round 1, while round 2 is free.
 6. Before merging, run the friction retro: for each thing that cost real time (a check that only
    failed in CI, a missing tool or permission, an unclear doc, a slow or flaky step), comment
    "Hit again" on a matching open issue labelled `friction` in this repository, or open one with
