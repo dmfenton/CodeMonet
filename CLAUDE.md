@@ -145,6 +145,7 @@ CI jobs only run when relevant code changes:
 | Job                | Runs when these paths change                     |
 | ------------------ | ------------------------------------------------ |
 | Server (Python)    | `server/**`                                      |
+| Server (Postgres)  | `server/**` (suite on a DSQL-shaped Postgres, `scripts/postgres-tests.sh`) |
 | Frontend (web)     | `web/**`, `shared/**`, `package*.json`            |
 | Replay Tests       | `web/**`, `shared/**`, `package*.json`            |
 | iOS (Swift)        | `ios/**`, pushes to `main` only (GitHub-hosted `macos-26`; check iOS locally before a PR) |
@@ -624,18 +625,25 @@ cd server && uv run python ../scripts/sync-prod.py --db-only   # Database only
 cd server && uv run python ../scripts/sync-prod.py --ws-only   # Workspace only
 ```
 
+Since 2026-12-06 the Mac mini is production and EC2 a standby that may be stopped. The tenant manifest
+publisher (pinned to platform#913 or later in `publish-tenant-manifest.yml`) then lets the mini activate
+the manifest and waits for `catalog.codemonet` in `/fenton-home/prod/status`.
+
 See [docs/infrastructure.md](docs/infrastructure.md) for the release flow, sleep-on-idle (the server stops itself when unused; the platform's waker restarts it) and the pre-rendered public site that replaced SSR.
 
 ---
 
 ## Database & Storage
 
-- **SQLite** (via SQLAlchemy async): Auth only (users, invite codes)
+- **SQLite** (via SQLAlchemy async): Users only (each maps a Fenton Identity owner to a workspace)
 - **Filesystem**: Per-user workspace data at `agent_workspace/users/{user_id}/`
+- **Ready for Aurora DSQL** (not moving): schema and queries also run on Postgres; writes go
+  through `write_transaction` (retries SQLSTATE 40001); no triggers, PL/pgSQL, `CREATE TYPE`,
+  temp tables or transactions over 3,000 rows. Rules in [docs/database.md](docs/database.md).
 
 ```bash
 uv run alembic upgrade head                        # Run migrations
-uv run python -m code_monet.cli invite create      # Create invite code
+uv run python -m code_monet.cli user create EMAIL  # Add a user Fenton Identity signs in
 uv run python -m code_monet.cli user list          # List users
 ```
 
@@ -645,14 +653,16 @@ See [docs/database.md](docs/database.md) for full CLI commands and workspace det
 
 ## Authentication
 
-**Magic Link (default):** Email -> SES -> Universal Link -> JWT
+Fenton Identity is the only sign-in (OAuth with PKCE; its link arrives by email and opens the app
+through a Universal Link). CodeMonet verifies the platform access token and maps it to an existing
+user (`cli user create EMAIL`). `JWT_SECRET` is needed only for development `/auth/dev-token` tokens:
 
 ```bash
 JWT_SECRET=<generate with: python -c "import secrets; print(secrets.token_hex(32))">
 APPLE_TEAM_ID=PG5D259899
 ```
 
-See [docs/auth.md](docs/auth.md) for API examples and Universal Links setup.
+See [docs/auth.md](docs/auth.md) for the flow and Universal Links setup.
 
 ---
 

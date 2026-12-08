@@ -31,7 +31,7 @@ Face ID (owner decision 2026-11-28): Platform's release gate client, checked out
 because this public repository cannot use Platform's private actions, asks
 `approve.dmfenton.net/api/release` for `github-actions-codemonet-release` and gets it only after his
 one tap on the run (a redeploy of a commit he approved in the last 90 days needs none). The job's
-timeout includes the gate's 62-minute wait; an untapped run fails and a rerun asks again.
+timeout includes the gate's 62-minute wait; an untapped run fails and a rerun asks again. The step lists the commits the run ships since the last release approved for that workflow, read with the job's own token (platform#914). The client step passes `GITHUB_TOKEN` for that.
 `publish-tenant-manifest.yml` does the same. Then the workflow:
 
 1. Runs server tests
@@ -39,13 +39,16 @@ timeout includes the gate's 62-minute wait; an untapped run fails and a rerun as
 3. Builds the backend Docker image (it carries `web/dist/prerender`) and pushes it to AWS ECR
 4. Runs database migrations via SSM (`Compute-MigrateCodeMonet`)
 5. Creates GitHub Release with changelog
-6. Deploys to EC2 via SSM (`Compute-DeployCodeMonet`): recreates `drawing-agent`, health-gates it, proves it has no AWS path, then warms nginx's public cache
+6. Deploys via SSM (`Compute-DeployCodeMonet`): recreates `drawing-agent`, health-gates it, proves it has no AWS path, then warms nginx's public cache
 7. Verifies `/api/version` reports the new version and nginx serves the pre-rendered `/gallery`
-8. Before step 7, writes the same artifact tag to `/fenton-home/prod/release/codemonet_migrate` and `codemonet_deploy`; the platform's home host (`ops/home-host`) runs that release only while it is the primary host
 
 Steps 4 and 6 run Platform's shared release step (its `deploy-release` action's script, fetched at
 the commit pinned in `scripts/ci/platform-release.sh`, since this public repository cannot use the
-private action directly).
+private action directly), each with its home-host key (`codemonet_migrate`, `codemonet_deploy`).
+Since 2026-12-06 the Platform Mac mini home host is production and EC2 is a standby: the step sees
+EC2 report standby (or EC2 stopped), writes the artifact tag to `/fenton-home/prod/release/<key>`,
+and waits until `/fenton-home/prod/status` reports that tag applied on the mini (platform#894 or
+later). While EC2 is primary it deploys there first and then publishes the key.
 
 The platform's operations release must ship first whenever this repo's release
 depends on a new edge or host contract (see the platform runbook).
@@ -130,7 +133,7 @@ box logs drawing-agent                          # last 200 lines of docker logs
 box logs drawing-agent --follow                 # stream
 box logs drawing-agent --since 6h --grep ERROR  # CloudWatch, current container
 box run --command 'docker restart drawing-agent'
-box run --command 'docker exec drawing-agent /app/server/.venv/bin/python -m code_monet.cli invite create'
+box run --command 'docker exec drawing-agent /app/server/.venv/bin/python -m code_monet.cli user list'
 box shell
 ```
 

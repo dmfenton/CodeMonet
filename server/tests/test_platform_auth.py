@@ -4,12 +4,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi.routing import APIRoute
 from fenton_identity import InvalidAccessToken
 
 from code_monet.auth import dependencies, platform, routes
 from code_monet.config import settings
-from code_monet.db import User
+from code_monet.db import User, repository
 
 
 class _Response:
@@ -99,7 +99,7 @@ async def test_invalid_platform_token_is_rejected(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.asyncio
 async def test_platform_token_maps_one_existing_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    user = User(id="user-1", email="owner@example.com", password_hash="unused", is_active=True)
+    user = User(id="user-1", email="owner@example.com", is_active=True)
     claims = SimpleNamespace(
         household_id=settings.identity_household_id,
         subject_id=platform.platform_subject_for_email(user.email),
@@ -126,7 +126,7 @@ async def test_wrong_household_is_rejected(monkeypatch: pytest.MonkeyPatch) -> N
 async def test_production_dependency_uses_platform_verifier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    expected = User(id="user-1", email="owner@example.com", password_hash="unused")
+    expected = User(id="user-1", email="owner@example.com")
     resolver = AsyncMock(return_value=expected)
     monkeypatch.setattr(settings, "dev_mode", False)
     monkeypatch.setattr(dependencies, "user_for_platform_token", resolver)
@@ -135,10 +135,32 @@ async def test_production_dependency_uses_platform_verifier(
     resolver.assert_awaited_once_with("token")
 
 
-def test_legacy_auth_routes_are_hidden_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "dev_mode", False)
+def test_auth_router_serves_only_the_signed_in_user() -> None:
+    paths = {
+        (route.path, tuple(sorted(route.methods or ())))
+        for route in routes.router.routes
+        if isinstance(route, APIRoute)
+    }
 
-    with pytest.raises(HTTPException) as error:
-        routes.require_legacy_auth()
+    assert paths == {("/auth/me", ("GET",)), ("/auth/logout", ("POST",))}
 
-    assert error.value.status_code == 404
+
+@pytest.mark.asyncio
+async def test_user_create_refuses_an_email_that_maps_to_an_existing_subject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from code_monet import cli
+
+    existing = User(id="u1", email="owner@example.com", is_active=True)
+    create = AsyncMock()
+
+    async def run_once(work: object) -> object:
+        return await work(object())  # type: ignore[operator]
+
+    monkeypatch.setattr("code_monet.db.write_transaction", run_once)
+    monkeypatch.setattr(repository, "list_users", AsyncMock(return_value=[existing]))
+    monkeypatch.setattr(repository, "create_user", create)
+
+    with pytest.raises(ValueError, match="already exists"):
+        await cli._create_user_async("  OWNER@example.com ")
+    create.assert_not_called()

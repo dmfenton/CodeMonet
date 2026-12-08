@@ -48,15 +48,11 @@ async def shutdown_all_workspaces() -> None:
 
 
 async def run_migrations() -> None:
-    """Run database migrations on startup."""
-    from alembic.config import Config
+    """Create or upgrade the database schema on startup (code_monet.db.schema)."""
+    from code_monet.db.schema import prepare_database
 
-    from alembic import command
-
-    # Run alembic upgrade head
-    alembic_cfg = Config("alembic.ini", attributes={"configure_logger": False})
-    await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
-    logger.info("Database migrations completed")
+    outcome = await prepare_database(settings.database_url)
+    logger.info(f"Database schema {outcome}")
 
 
 def start_idle_exit(app: FastAPI) -> None:

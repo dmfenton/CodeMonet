@@ -397,7 +397,7 @@ class TestOwnerPieceEndpoint:
         app = FastAPI()
         app.include_router(gallery_routes.router)
         app.dependency_overrides[get_current_user] = lambda: User(
-            id=workspace.user_id, email="owner@example.com", password_hash="unused"
+            id=workspace.user_id, email="owner@example.com"
         )
         return TestClient(app)
 

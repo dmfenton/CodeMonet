@@ -1,16 +1,13 @@
 """CLI for Drawing Agent - user and workspace management.
 
 Usage:
-    python -m code_monet.cli invite create
-    python -m code_monet.cli invite list
-    python -m code_monet.cli invite revoke CODE
+    python -m code_monet.cli user create EMAIL
     python -m code_monet.cli user list
     python -m code_monet.cli user workspace USER_ID
     python -m code_monet.cli workspace list
 """
 
 import asyncio
-import secrets
 from pathlib import Path as FilePath
 from typing import Any
 
@@ -25,134 +22,6 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
-
-# =============================================================================
-# Invite Code Commands
-# =============================================================================
-
-invite_app = typer.Typer(help="Manage invite codes for user registration")
-app.add_typer(invite_app, name="invite")
-
-
-def _generate_invite_code() -> str:
-    """Generate a random invite code."""
-    return secrets.token_urlsafe(16)
-
-
-async def _create_invites_async(count: int) -> list[str]:
-    """Create invite codes in the database."""
-    from code_monet.db import get_session, repository
-
-    codes: list[str] = []
-    async with get_session() as session:
-        for _ in range(count):
-            code = _generate_invite_code()
-            await repository.create_invite_code(session, code)
-            codes.append(code)
-    return codes
-
-
-async def _list_invites_async() -> list[tuple[str, str, str | None, str | None]]:
-    """List all invite codes from the database."""
-    from code_monet.db import get_session, repository
-
-    async with get_session() as session:
-        invites = await repository.list_invite_codes(session)
-        return [
-            (
-                inv.code,
-                inv.created_at.strftime("%Y-%m-%d %H:%M"),
-                inv.used_at.strftime("%Y-%m-%d %H:%M") if inv.used_at else None,
-                inv.used_by_user_id,
-            )
-            for inv in invites
-        ]
-
-
-async def _revoke_invite_async(code: str) -> bool:
-    """Revoke an invite code."""
-    from code_monet.db import get_session, repository
-
-    async with get_session() as session:
-        return await repository.revoke_invite_code(session, code)
-
-
-@invite_app.command("create")
-def invite_create(
-    count: int = typer.Option(1, "--count", "-c", help="Number of invite codes to create"),
-) -> None:
-    """Create invite code(s) for user registration.
-
-    Examples:
-        drawing-agent invite create
-        drawing-agent invite create -c 5
-    """
-    if count < 1:
-        console.print("[red]Count must be at least 1[/red]")
-        raise typer.Exit(1)
-
-    try:
-        codes = asyncio.run(_create_invites_async(count))
-    except Exception as e:
-        console.print(f"[red]Failed to create invite codes: {e}[/red]")
-        raise typer.Exit(1) from e
-
-    console.print(f"[green]Created {len(codes)} invite code(s):[/green]")
-    for code in codes:
-        console.print(f"  {code}")
-
-
-@invite_app.command("list")
-def invite_list() -> None:
-    """List all invite codes.
-
-    Shows code, creation date, and usage status.
-    """
-    try:
-        invites = asyncio.run(_list_invites_async())
-    except Exception as e:
-        console.print(f"[red]Failed to list invite codes: {e}[/red]")
-        raise typer.Exit(1) from e
-
-    if not invites:
-        console.print("[yellow]No invite codes found[/yellow]")
-        return
-
-    table = Table(title="Invite Codes", box=box.ROUNDED)
-    table.add_column("Code", style="cyan")
-    table.add_column("Created", style="green")
-    table.add_column("Status", style="yellow")
-
-    for code, created, used_at, used_by in invites:
-        if used_at:
-            status = f"[red]Used {used_at} (user {used_by})[/red]"
-        else:
-            status = "[green]Available[/green]"
-        table.add_row(code, created, status)
-
-    console.print(table)
-
-
-@invite_app.command("revoke")
-def invite_revoke(
-    code: str = typer.Argument(..., help="The invite code to revoke"),
-) -> None:
-    """Revoke an unused invite code.
-
-    Only unused codes can be revoked.
-    """
-    try:
-        success = asyncio.run(_revoke_invite_async(code))
-    except Exception as e:
-        console.print(f"[red]Failed to revoke invite code: {e}[/red]")
-        raise typer.Exit(1) from e
-
-    if success:
-        console.print(f"[green]Invite code revoked: {code}[/green]")
-    else:
-        console.print(f"[red]Code not found or already used: {code}[/red]")
-        raise typer.Exit(1)
-
 
 # =============================================================================
 # User Commands
@@ -230,6 +99,41 @@ async def _get_workspace_state_async(
             for p in gallery
         ],
     }
+
+
+async def _create_user_async(email: str) -> str:
+    """Create a user row for an email Fenton Identity will sign in.
+
+    Platform tokens carry a subject derived from the normalized email, and a subject that matches
+    two rows signs in neither, so an email equal to an existing one up to case or spaces is refused.
+    """
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from code_monet.auth.platform import platform_subject_for_email
+    from code_monet.db import repository, write_transaction
+
+    email = email.strip()
+    subject = platform_subject_for_email(email)
+
+    async def create(session: AsyncSession) -> str:
+        users = await repository.list_users(session, active_only=False)
+        if any(platform_subject_for_email(user.email) == subject for user in users):
+            raise ValueError(f"User already exists: {email}")
+        user = await repository.create_user(session, email)
+        return user.id
+
+    return await write_transaction(create)
+
+
+@user_app.command("create")
+def user_create(email: str = typer.Argument(..., help="Email Fenton Identity signs in")) -> None:
+    """Create a user who signs in through Fenton Identity."""
+    try:
+        user_id = asyncio.run(_create_user_async(email))
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from e
+    console.print(f"[green]Created user {email} ({user_id})[/green]")
 
 
 @user_app.command("list")

@@ -89,7 +89,6 @@ class Settings(BaseSettings):
     jwt_secret: str = _ssm("jwt_secret")  # Must be set in production
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60 * 24  # 1 day
-    jwt_refresh_token_expire_days: int = 365  # 1 year
 
     # Shared Fenton identity resource-server contract
     identity_issuer: str = "https://identity.dmfenton.net"
@@ -98,11 +97,7 @@ class Settings(BaseSettings):
     identity_client_id: str = "net.dmfenton.codemonet"
     identity_household_id: str = "fenton"
 
-    # Email (SES)
-    ses_sender_email: str = "noreply@dmfenton.net"
-    ses_region: str = "us-east-1"
-    ses_configuration_set: str = "drawing-agent-emails"
-    magic_link_expire_minutes: int = 15
+    # Public site base URL (share links)
     magic_link_base_url: str = "https://monet.dmfenton.net"
 
     # iOS Universal Links
