@@ -3,9 +3,9 @@
 # public repository, which cannot `uses:` an action in the private Platform repository. It fetches
 # Platform at the one reviewed commit below with the job's Platform git access
 # (scripts/ci/platform-git-access.sh) and runs the action's own script with the same inputs,
-# passed as the action's environment variables (DEPLOY_DOCUMENT, DEPLOY_PARAMETERS, ...; see that
-# action's README).
-# Usage: DEPLOY_DOCUMENT=... DEPLOY_PARAMETERS=... bash scripts/ci/platform-release.sh
+# passed as the action's environment variables (HOME_RELEASE_KEY, HOME_RELEASE_VALUE, HEALTH_URL, ...;
+# see that action's README).
+# Usage: HOME_RELEASE_KEY=... HOME_RELEASE_VALUE=... bash scripts/ci/platform-release.sh
 set -euo pipefail
 PLATFORM_RELEASE_COMMIT=c8b76638f22e2b76e1c00ff8c87f9a9050a5d541 # platform#981
 dest="$RUNNER_TEMP/platform-release-$PLATFORM_RELEASE_COMMIT"
