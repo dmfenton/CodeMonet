@@ -37,18 +37,19 @@ timeout includes the gate's 62-minute wait; an untapped run fails and a rerun as
 1. Runs server tests
 2. Builds the web frontend (`web/dist/client` for nginx, `web/dist/prerender` for the backend image) and syncs the client build to S3
 3. Builds the backend Docker image (it carries `web/dist/prerender`) and pushes it to AWS ECR
-4. Runs database migrations via SSM (`Compute-MigrateCodeMonet`)
+4. Runs database migrations on the home host (release key `codemonet_migrate`)
 5. Creates GitHub Release with changelog
-6. Deploys via SSM (`Compute-DeployCodeMonet`): recreates `drawing-agent`, health-gates it, proves it has no AWS path, then warms nginx's public cache
+6. Deploys on the home host (release key `codemonet_deploy`): it recreates `drawing-agent` and health-gates it
 7. Verifies `/api/version` reports the new version and nginx serves the pre-rendered `/gallery`
 
 Steps 4 and 6 run Platform's shared release step (its `deploy-release` action's script, fetched at
 the commit pinned in `scripts/ci/platform-release.sh`, since this public repository cannot use the
 private action directly), each with its home-host key (`codemonet_migrate`, `codemonet_deploy`).
-Since 2026-12-06 the Platform Mac mini home host is production and EC2 is a standby: the step sees
-EC2 report standby (or EC2 stopped), writes the artifact tag to `/fenton-home/prod/release/<key>`,
-and waits until `/fenton-home/prod/status` reports that tag applied on the mini (platform#894 or
-later). While EC2 is primary it deploys there first and then publishes the key.
+The Platform Mac mini home host is the only production host (since 2026-12-06; EC2 was retired on
+2026-12-09). The step sends no EC2 command: it writes the artifact tag to
+`/fenton-home/prod/release/<key>` and waits until `/fenton-home/prod/status` reports that tag
+applied on the mini (platform#981 or later). The `DEPLOY_DOCUMENT`, `DEPLOY_PARAMETERS` and
+`INSTANCE_ID` inputs are ignored and kept only so the workflow stays valid.
 
 The platform's operations release must ship first whenever this repo's release
 depends on a new edge or host contract (see the platform runbook).
@@ -141,17 +142,10 @@ Migrations run in each release (Platform's `migrate-codemonet.sh`). The agent sl
 start it (or open the site) before a `docker exec`. For app-level traces and log queries use
 `scripts/diagnose.py` (X-Ray and the `/drawing-agent/app` log groups).
 
-## SSH Access (if needed)
+## Host access
 
-The instance is tagged `Name=drawing-agent` (historical name; predates compute being a shared platform). Prefer SSM Session Manager for shell access:
-
-```bash
-aws ssm start-session --target $(aws ec2 describe-instances \
-  --filters "Name=tag:Name,Values=drawing-agent" "Name=instance-state-name,Values=running" \
-  --query 'Reservations[0].Instances[0].InstanceId' --output text)
-```
-
-The SSH key (`drawing-agent.pem`) is provisioned by compute terraform; see compute's RUNBOOK for the EIP and key handling.
+There is no EC2 instance (retired 2026-12-09). Production runs on Platform's Mac mini home host,
+which has no SSH; production reads go through its fixed SSM documents (Platform `ops/home-host`).
 
 ## GitHub Actions IAM User
 
