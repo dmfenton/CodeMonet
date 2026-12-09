@@ -48,8 +48,7 @@ private action directly), each with its home-host key (`codemonet_migrate`, `cod
 The Platform Mac mini home host is the only production host (since 2026-12-06; EC2 was retired on
 2026-12-09). The step sends no EC2 command: it writes the artifact tag to
 `/fenton-home/prod/release/<key>` and waits until `/fenton-home/prod/status` reports that tag
-applied on the mini (platform#981 or later). The `DEPLOY_DOCUMENT`, `DEPLOY_PARAMETERS` and
-`INSTANCE_ID` inputs are ignored and kept only so the workflow stays valid.
+applied on the mini (platform#981 or later).
 
 The platform's operations release must ship first whenever this repo's release
 depends on a new edge or host contract (see the platform runbook).
