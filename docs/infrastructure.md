@@ -120,32 +120,19 @@ cd server && uv run pytest tests/test_prerender.py   # includes a real-bundle ru
 
 ## Terraform
 
-All Terraform lives in [dmfenton/compute](https://github.com/dmfenton/compute/tree/main/infrastructure). The EC2 box, ECR repos (`drawing-agent`; the `web-ssr` repo is retired and unused), VPC, Route 53, SES, monitoring, IAM, and S3 deploy-config bucket (`compute-deploy-573988763875`) are all defined there.
-
-To change shared infra, open a PR against compute and follow its [RUNBOOK](https://github.com/dmfenton/compute/blob/main/docs/RUNBOOK.md).
-
-## Remote Server Management (SSM)
-
-Use Platform's `box` CLI (`ops/scripts/box` in dmfenton/platform; see its `ops/scripts/README.md`
-and the `ssm-operations` skill). There is no SSH and no CodeMonet-specific SSM script.
-
-```bash
-box logs drawing-agent                          # last 200 lines of docker logs
-box logs drawing-agent --follow                 # stream
-box logs drawing-agent --since 6h --grep ERROR  # CloudWatch, current container
-box run --command 'docker restart drawing-agent'
-box run --command 'docker exec drawing-agent /app/server/.venv/bin/python -m code_monet.cli user list'
-box shell
-```
-
-Migrations run in each release (Platform's `migrate-codemonet.sh`). The agent sleeps when idle, so
-start it (or open the site) before a `docker exec`. For app-level traces and log queries use
-`scripts/diagnose.py` (X-Ray and the `/drawing-agent/app` log groups).
+Shared Terraform lives in Platform (`ops/infrastructure` in dmfenton/platform; `dmfenton/compute`
+is archived): ECR (`drawing-agent`), Route 53, SES, monitoring, IAM and the S3 deploy-config
+bucket (`compute-deploy-573988763875`). To change shared infra, open a Platform PR.
 
 ## Host access
 
-There is no EC2 instance (retired 2026-12-09). Production runs on Platform's Mac mini home host,
-which has no SSH; production reads go through its fixed SSM documents (Platform `ops/home-host`).
+There is no EC2 instance (retired 2026-12-09) and no `box` CLI (Platform deleted it with EC2).
+Production runs on Platform's Mac mini home host, which has no SSH and no ad-hoc shell for agents.
+Read production through `scripts/diagnose.py` (X-Ray and the `/drawing-agent/app` log groups),
+container output in CloudWatch `/drawing-agent/containers`, and the mini's fixed SSM documents
+(Platform `ops/home-host`). Migrations run in each release (Platform's `migrate-codemonet.sh`).
+An operator command such as `code_monet.cli user create` needs a fixed Platform home-host
+document; there is none yet.
 
 ## GitHub Actions IAM User
 

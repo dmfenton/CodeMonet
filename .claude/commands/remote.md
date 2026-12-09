@@ -62,14 +62,8 @@ uv run python scripts/ws-client.py status
 
 ## Server Logs
 
-Use Platform's `box` CLI for production server access:
-
-```bash
-box logs drawing-agent                     # Container logs
-box run --command 'docker restart drawing-agent'
-box run --command 'docker exec drawing-agent <command>'
-box run --command '<host command>'
-```
+Production runs on the Mac mini, which has no ad-hoc shell (EC2 and Platform's `box` CLI were
+retired on 2026-12-09). Read production logs with `/diagnose`.
 
 For local dev, use the debug endpoint:
 ```bash

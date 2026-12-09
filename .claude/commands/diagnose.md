@@ -200,7 +200,6 @@ uv run python ../scripts/diagnose.py logs 60 --category auth --md   # auth | age
 uv run python ../scripts/diagnose.py logs-user 42 60 --md    # Logs for user ID 42
 uv run python ../scripts/diagnose.py logs-search "magic link" 60 --md
 uv run python ../scripts/diagnose.py status --md             # Service health
-box logs drawing-agent --tail 50                             # Raw container output (Platform box)
 ```
 
 ## Local Development

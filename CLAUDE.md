@@ -384,7 +384,7 @@ make ios-build              # Full Xcode Simulator build, if project.yml or app 
 
 | Method | Use For |
 |--------|---------|
-| `/remote` | Run commands on production server via SSM |
+| `/remote` | Drive the running app over WebSocket (`ws-client.py`) |
 | `ws-client.py pause` | Stop agent drawing |
 | `ws-client.py clear` | Empty the canvas |
 | `ws-client.py start "prompt"` | Start new canvas with direction |
@@ -435,10 +435,9 @@ If screenshot shows issues:
 | `/diagnose` | X-Ray traces and CloudWatch logs |
 | `/app-screenshot` | Screenshot the Vite web app |
 | `/screenshot` | Screenshot the native iOS app in Simulator |
-| `/remote` | Run commands on prod via SSM |
+| `/remote` | Drive the running app over WebSocket |
 | `/pr` | Create PR, run code review |
 | `/release` | Cut a release |
-| `/sync-prod` | Sync production data to dev |
 
 #### Quick Reference
 
@@ -609,24 +608,10 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Reach the server with Platform's `box` CLI (dmfenton/platform `ops/scripts/box`, `ssm-operations`
-skill); migrations run in each release:
-
-```bash
-box logs drawing-agent                          # Container logs (--follow, or --since/--grep for CloudWatch)
-box run --command 'docker restart drawing-agent'
-```
-
-Sync production data to local dev (database + workspace):
-
-```bash
-cd server && uv run python ../scripts/sync-prod.py            # Full sync
-cd server && uv run python ../scripts/sync-prod.py --db-only   # Database only
-cd server && uv run python ../scripts/sync-prod.py --ws-only   # Workspace only
-```
-
-Since 2026-12-06 the Mac mini is production; EC2 was retired on 2026-12-09, so the EC2-era `box`
-and SSM instructions above no longer reach production. Releases publish to the mini only
+Migrations run in each release. Since 2026-12-06 the Mac mini is production; EC2 was retired on
+2026-12-09 and Platform's `box` CLI with it, so there is no ad-hoc shell on production and the
+`sync-prod.py` production-to-dev sync is gone. Read production with `scripts/diagnose.py` and
+CloudWatch (`docs/infrastructure.md`, "Host access"). Releases publish to the mini only
 (platform#981; `docs/infrastructure.md`). The tenant manifest publisher (pinned to platform#981 or
 later in `publish-tenant-manifest.yml`) lets the mini activate the manifest and waits for
 `catalog.codemonet` in `/fenton-home/prod/status`.

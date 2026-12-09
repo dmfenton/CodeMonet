@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- EC2-era release and ops leftovers (EC2 retired 2026-12-09): the release workflow drops the ignored `DEPLOY_DOCUMENT`/`DEPLOY_PARAMETERS`/`DEPLOY_COMMENT`/`INSTANCE_ID`/`DEPLOY_TIMEOUT_SECONDS` inputs, the manifest publish drops `FENTON_PLATFORM_INSTANCE_ID`, `scripts/sync-prod.py` and `/sync-prod` (they ran over Platform's deleted `box` CLI) are deleted, and the docs no longer point at `box`. No behavior change.
+
 ### Changed
 
 - Release approvals list the commits each run ships since the last release approved for that workflow: the release gate client moves to platform#914 and gets the job's `GITHUB_TOKEN`.

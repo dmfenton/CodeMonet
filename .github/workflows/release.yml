@@ -175,15 +175,9 @@ jobs:
 
       # Platform's shared release step (scripts/ci/platform-release.sh) publishes HOME_RELEASE_KEY
       # to the Mac mini home host and waits until its status reports that tag applied
-      # (platform#981; EC2 retired 2026-12-09, so the document, parameters and instance inputs
-      # are ignored).
+      # (platform#981; EC2 retired 2026-12-09).
       - name: Run database migrations
         env:
-          DEPLOY_DOCUMENT: Compute-MigrateCodeMonet
-          DEPLOY_PARAMETERS: '{"ImageTag":"${{ steps.version.outputs.artifact_tag }}"}'
-          DEPLOY_COMMENT: Migrate CodeMonet ${{ steps.version.outputs.artifact_tag }}
-          INSTANCE_ID: i-0819504ca9b2d967b
-          DEPLOY_TIMEOUT_SECONDS: "150"
           HOME_RELEASE_KEY: codemonet_migrate
           HOME_RELEASE_VALUE: ${{ steps.version.outputs.artifact_tag }}
         run: bash scripts/ci/platform-release.sh
@@ -231,18 +225,13 @@ jobs:
 
             ## Deployment
 
-            - **Server**: Deployed via SSM (explicit docker-compose restart)
+            - **Server**: Published to the home host (Mac mini), which applies it
             - **iOS**: TestFlight build triggered (see Actions tab)
           draft: false
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
 
       - name: Deploy to production
         env:
-          DEPLOY_DOCUMENT: Compute-DeployCodeMonet
-          DEPLOY_PARAMETERS: '{"ImageTag":"${{ steps.version.outputs.artifact_tag }}"}'
-          DEPLOY_COMMENT: Deploy CodeMonet ${{ steps.version.outputs.artifact_tag }}
-          INSTANCE_ID: i-0819504ca9b2d967b
-          DEPLOY_TIMEOUT_SECONDS: "150"
           HOME_RELEASE_KEY: codemonet_deploy
           HOME_RELEASE_VALUE: ${{ steps.version.outputs.artifact_tag }}
         run: bash scripts/ci/platform-release.sh

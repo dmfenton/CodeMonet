@@ -60,6 +60,5 @@ jobs:
       - name: Publish and activate CodeMonet manifest
         env:
           AWS_REGION: us-east-1
-          FENTON_PLATFORM_INSTANCE_ID: i-0819504ca9b2d967b
           GH_TOKEN: ${{ github.token }}
         run: .fenton-platform/.github/actions/publish-tenant-manifest/publish-tenant-manifest.sh codemonet

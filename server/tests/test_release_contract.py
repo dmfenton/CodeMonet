@@ -40,15 +40,16 @@ def test_release_deploys_unique_artifact_from_exact_source() -> None:
     workflow = (ROOT / ".github/workflows/release.yml").read_text()
 
     # Migrate, then deploy, each through Platform's shared release step with the immutable tag.
-    parameters = """DEPLOY_PARAMETERS: '{"ImageTag":"${{ steps.version.outputs.artifact_tag }}"}'"""
-    assert workflow.count(parameters) == 2
     assert workflow.count("run: bash scripts/ci/platform-release.sh") == 2
-    assert workflow.index("DEPLOY_DOCUMENT: Compute-MigrateCodeMonet") < workflow.index(
-        "DEPLOY_DOCUMENT: Compute-DeployCodeMonet"
+    assert workflow.index("HOME_RELEASE_KEY: codemonet_migrate") < workflow.index(
+        "HOME_RELEASE_KEY: codemonet_deploy"
     )
+    # EC2 retired 2026-12-09: no SSM document, instance or send-command remains.
+    assert "DEPLOY_DOCUMENT" not in workflow
+    assert "INSTANCE_ID" not in workflow
     assert "aws ssm send-command" not in workflow
-    # Each step names its home-host key, so while the Mac mini is primary (EC2 standby or
-    # stopped) Platform's step publishes it and waits until the mini reports it applied.
+    # Each step names its home-host key: Platform's step publishes it and waits until the mini
+    # reports it applied.
     tag = "${{ steps.version.outputs.artifact_tag }}"
     for key in ("codemonet_migrate", "codemonet_deploy"):
         assert f"HOME_RELEASE_KEY: {key}\n          HOME_RELEASE_VALUE: {tag}" in workflow
