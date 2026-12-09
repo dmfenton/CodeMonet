@@ -173,10 +173,9 @@ jobs:
           echo "Syncing web build to s3://${BUCKET}/deploy/web/"
           aws s3 sync web/dist/ "s3://${BUCKET}/deploy/web/" --delete --exclude 'prerender/*'
 
-      # Platform's shared release step (scripts/ci/platform-release.sh) sends the fixed document
-      # to EC2. While the Mac mini is primary, EC2 reports standby (or is stopped), so the step
-      # publishes HOME_RELEASE_KEY and waits until the mini's status reports that tag applied;
-      # while EC2 is primary it deploys there first and then publishes the key.
+      # Platform's shared release step (scripts/ci/platform-release.sh) publishes HOME_RELEASE_KEY
+      # and waits until the Mac mini's status reports that tag applied. DEPLOY_DOCUMENT is
+      # ignored since EC2 was retired (platform#981).
       - name: Run database migrations
         env:
           DEPLOY_DOCUMENT: Compute-MigrateCodeMonet

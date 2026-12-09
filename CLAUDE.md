@@ -625,9 +625,9 @@ cd server && uv run python ../scripts/sync-prod.py --db-only   # Database only
 cd server && uv run python ../scripts/sync-prod.py --ws-only   # Workspace only
 ```
 
-Since 2026-12-06 the Mac mini is production and EC2 a standby that may be stopped. The tenant manifest
-publisher (pinned to platform#913 or later in `publish-tenant-manifest.yml`) then lets the mini activate
-the manifest and waits for `catalog.codemonet` in `/fenton-home/prod/status`.
+Since 2026-12-06 the Mac mini is the only production host (EC2 was retired 2026-12-09). The tenant
+manifest publisher (platform#981 or later in `publish-tenant-manifest.yml`) publishes the manifest for
+the mini to activate and waits for `catalog.codemonet` in `/fenton-home/prod/status`.
 
 See [docs/infrastructure.md](docs/infrastructure.md) for the release flow, sleep-on-idle (the server stops itself when unused; the platform's waker restarts it) and the pre-rendered public site that replaced SSR.
 

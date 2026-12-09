@@ -45,10 +45,10 @@ timeout includes the gate's 62-minute wait; an untapped run fails and a rerun as
 Steps 4 and 6 run Platform's shared release step (its `deploy-release` action's script, fetched at
 the commit pinned in `scripts/ci/platform-release.sh`, since this public repository cannot use the
 private action directly), each with its home-host key (`codemonet_migrate`, `codemonet_deploy`).
-Since 2026-12-06 the Platform Mac mini home host is production and EC2 is a standby: the step sees
-EC2 report standby (or EC2 stopped), writes the artifact tag to `/fenton-home/prod/release/<key>`,
-and waits until `/fenton-home/prod/status` reports that tag applied on the mini (platform#894 or
-later). While EC2 is primary it deploys there first and then publishes the key.
+Since 2026-12-06 the Platform Mac mini home host is the only production host (EC2 was retired
+2026-12-09): the step sends no SSM command (`DEPLOY_DOCUMENT`/`DEPLOY_PARAMETERS` are ignored since
+platform#981), writes the artifact tag to `/fenton-home/prod/release/<key>`, and waits until
+`/fenton-home/prod/status` reports that tag applied on the mini.
 
 The platform's operations release must ship first whenever this repo's release
 depends on a new edge or host contract (see the platform runbook).
