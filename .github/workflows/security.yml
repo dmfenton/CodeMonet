@@ -67,30 +67,53 @@ jobs:
 
   repository:
     name: Repository and secret scan
-    # Runs Trivy through a Docker daemon, so pull requests use the isolated PR
-    # pool with Docker nested in the throwaway container (no secrets are read);
-    # pushes and the weekly schedule keep the trusted pool.
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["self-hosted","pr-isolated-docker","codemonet-pr-docker"]' || '["self-hosted","codemonet-docker","lilserver"]') }}
+    # Runs the pinned Trivy binary directly, so pull requests use the plain isolated PR
+    # container instead of booting an 8 GiB Docker VM (Fleet, 2026-12-09). The binary is the
+    # amd64 layer of the same aquasec/trivy@sha256:cffe3f51... image (v0.72.0), fetched from
+    # ghcr.io by its content digest. Pushes and the weekly schedule keep the trusted pool.
+    # Trivy's binary, vulnerability DB (~1 GB unpacked) and temp files live beside the checkout,
+    # not in RUNNER_TEMP: an isolated PR runner's RUNNER_TEMP is a 1 GiB tmpfs (Platform
+    # ops/ci/README.md), and the DB download filled it.
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["self-hosted","pr-isolated","codemonet-pr"]' || '["self-hosted","codemonet-docker","lilserver"]') }}
     timeout-minutes: 15
+    env:
+      TRIVY_DIR: ${{ github.workspace }}/../.trivy-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Scan repository
+      - name: Install Trivy
         env:
-          TRIVY_IMAGE: aquasec/trivy@sha256:cffe3f5161a47a6823fbd23d985795b3ed72a4c806da4c4df16266c02accdd6f
+          # amd64 layer holding usr/local/bin/trivy in aquasec/trivy@sha256:cffe3f5161a47a6823fbd23d985795b3ed72a4c806da4c4df16266c02accdd6f
+          TRIVY_LAYER: sha256:f47b905a4150028770509b374cf8ae11d45599679ed6d5e4a5c7b00f981878ac
+          TRIVY_VERSION: 0.72.0
         run: |
-          mkdir -p .trivy-cache
-          docker run --rm \
-            --volume "$PWD:/workspace:ro" \
-            --user "$(id -u):$(id -g)" \
-            --env TRIVY_CACHE_DIR=/tmp/trivy-cache \
-            --volume "$PWD/.trivy-cache:/tmp/trivy-cache" \
-            "$TRIVY_IMAGE" fs \
+          set -euo pipefail
+          mkdir -p "$TRIVY_DIR"
+          token="$(curl --fail --silent --show-error \
+            "https://ghcr.io/token?scope=repository:aquasecurity/trivy:pull" |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
+          curl --fail --location --silent --show-error \
+            --header "Authorization: Bearer $token" \
+            --output "$TRIVY_DIR/trivy-layer.tgz" \
+            "https://ghcr.io/v2/aquasecurity/trivy/blobs/$TRIVY_LAYER"
+          printf '%s  %s\n' "${TRIVY_LAYER#sha256:}" "$TRIVY_DIR/trivy-layer.tgz" | sha256sum --check --status
+          mkdir -p "$TRIVY_DIR/bin" "$TRIVY_DIR/tmp"
+          tar --extract --gzip --file "$TRIVY_DIR/trivy-layer.tgz" \
+            --directory "$TRIVY_DIR/bin" --strip-components=3 usr/local/bin/trivy
+          rm "$TRIVY_DIR/trivy-layer.tgz"
+          "$TRIVY_DIR/bin/trivy" --version | grep -qx "Version: $TRIVY_VERSION"
+          echo "$TRIVY_DIR/bin" >> "$GITHUB_PATH"
+      - name: Scan repository
+        run: |
+          TMPDIR="$TRIVY_DIR/tmp" trivy fs \
+            --cache-dir "$TRIVY_DIR/cache" \
             --exit-code 1 \
             --no-progress \
             --scanners vuln,secret,misconfig \
             --severity HIGH,CRITICAL \
-            --skip-dirs /workspace/.git \
-            --skip-dirs /workspace/.trivy-cache \
-            /workspace
+            --skip-dirs .git \
+            .
+      - name: Remove Trivy files
+        if: always()
+        run: rm -rf "$TRIVY_DIR"
