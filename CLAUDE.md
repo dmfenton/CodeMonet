@@ -110,6 +110,10 @@ See [docs/claude-sandbox.md](docs/claude-sandbox.md) for Claude Code sandbox con
 
 This ensures code review happens and keeps the workflow consistent.
 
+Add changelog entries with `python3 scripts/changelog-add.py <Section> "<entry>"`, never by hand
+or `sed`: every release repeats the `### Changed`-style headings, and the script writes only under
+`## [Unreleased]`, merging repeated headings there into one set.
+
 Every PR keeps the agent docs true: when it changes how work is done here (a workflow, script,
 make target, release or validation step, CI placement, or a standing owner decision), update this
 file, the nearest `CLAUDE.md` or the doc that describes it in the same PR, and delete guidance that

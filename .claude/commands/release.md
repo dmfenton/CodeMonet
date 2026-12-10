@@ -63,6 +63,7 @@ Read `CHANGELOG.md` and verify:
 - `[Unreleased]` section has content (not empty)
 
 If empty, ask user what changes to document before proceeding.
+Add any missing entry with `python3 scripts/changelog-add.py <Section> "<entry>"`; it writes only under `[Unreleased]` and merges repeated subsection headings there.
 
 ### 4. Update Changelog
 
