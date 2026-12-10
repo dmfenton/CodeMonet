@@ -7,29 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Removed
+### Added
 
-- EC2-era release and ops leftovers (EC2 retired 2026-12-09): the release workflow drops the ignored `DEPLOY_DOCUMENT`/`DEPLOY_PARAMETERS`/`DEPLOY_COMMENT`/`INSTANCE_ID`/`DEPLOY_TIMEOUT_SECONDS` inputs, the manifest publish drops `FENTON_PLATFORM_INSTANCE_ID`, `scripts/sync-prod.py` and `/sync-prod` (they ran over Platform's deleted `box` CLI) are deleted, and the docs no longer point at `box`. No behavior change.
+- `scripts/changelog-add.py <Section> "<entry>"` adds a changelog entry under `## [Unreleased]` only, merging that block's repeated subsection headings into one set (#419).
 
 ### Changed
 
 - Release approvals list the commits each run ships since the last release approved for that workflow: the release gate client moves to platform#914 and gets the job's `GITHUB_TOKEN`.
 - Releases reach the Mac mini home host through Platform's release step (platform#894): each SSM step names its home-host key, so with EC2 on standby or stopped the run publishes the tag and waits until the mini reports it applied, instead of failing on the stopped instance.
-
-### Security
-
-- The server image's base moves to Platform's refreshed shared Python runtime (`fenton-python-runtime@sha256:68cb43e1…`, platform run 47322134716), which carries the fixed busybox 1.37.0-r32, OpenSSL 3.5.10-r0 and krb5 1.22.3-r0.
-
-### Removed
-
-- The retired local sign-in: password signup/signin, app-local refresh, magic links and 6-digit codes (already 404 in production), their SES email sending, invite codes and the `invite` CLI, and the bcrypt/passlib dependency. Fenton Identity is the only sign-in; `user create EMAIL` adds a user. Tables are left in place for a later migration.
-
-### Changed
-
 - Every release waits for Daniel's Face ID: `release.yml` and `publish-tenant-manifest.yml` get their AWS role from Platform's release gate (platform#696) after his tap on the run, instead of directly from GitHub OIDC.
 - Tracing is set up by Platform's shared bootstrap (`fenton-platform[telemetry]`, `configure_tracing`) instead of CodeMonet's own provider code. Spans stay X-Ray compatible; `/health` is no longer traced, outgoing httpx calls now are, and the unused gRPC exporter is gone. Tracing remains off in production.
 - The server image starts from Platform's shared Python runtime (`fenton-python-runtime`, pinned by digest) instead of its own `python:3.12-alpine` base, in both the build and runtime stages, so every Fenton API shares one Platform-built and scanned Python base. Releases still apply current Alpine updates on top. `scripts/docker-build.sh` pulls the base (logging in to ECR when needed), and the CI image job reads it through a pull-only role.
 - The release runs its database migration and deploy through Platform's shared release step (platform#513, `scripts/ci/platform-release.sh`) instead of its own SSM polling loops. Image scanning, public verification and home-host publishing are unchanged.
+
+### Removed
+
+- EC2-era release and ops leftovers (EC2 retired 2026-12-09): the release workflow drops the ignored `DEPLOY_DOCUMENT`/`DEPLOY_PARAMETERS`/`DEPLOY_COMMENT`/`INSTANCE_ID`/`DEPLOY_TIMEOUT_SECONDS` inputs, the manifest publish drops `FENTON_PLATFORM_INSTANCE_ID`, `scripts/sync-prod.py` and `/sync-prod` (they ran over Platform's deleted `box` CLI) are deleted, and the docs no longer point at `box`. No behavior change.
+- The retired local sign-in: password signup/signin, app-local refresh, magic links and 6-digit codes (already 404 in production), their SES email sending, invite codes and the `invite` CLI, and the bcrypt/passlib dependency. Fenton Identity is the only sign-in; `user create EMAIL` adds a user. Tables are left in place for a later migration.
+
+### Security
+
+- The server image's base moves to Platform's refreshed shared Python runtime (`fenton-python-runtime@sha256:68cb43e1…`, platform run 47322134716), which carries the fixed busybox 1.37.0-r32, OpenSSL 3.5.10-r0 and krb5 1.22.3-r0.
 
 ## [1.44.6] - 2026-11-20
 
