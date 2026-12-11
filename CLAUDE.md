@@ -620,6 +620,10 @@ CloudWatch (`docs/infrastructure.md`, "Host access"). Releases publish to the mi
 later in `publish-tenant-manifest.yml`) lets the mini activate the manifest and waits for
 `catalog.codemonet` in `/fenton-home/prod/status`.
 
+Keep the server image small: the Mac mini pulls it on every release. Set file ownership with
+`COPY --chown` in `server/Dockerfile`, never a later `chown -R`, which rewrites every file into a
+second copy of its layer (that was 108 MB of a 422 MB image until 2026-12-11).
+
 See [docs/infrastructure.md](docs/infrastructure.md) for the release flow, sleep-on-idle (the server stops itself when unused; the platform's waker restarts it) and the pre-rendered public site that replaced SSR.
 
 ---
