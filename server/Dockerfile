@@ -2,7 +2,7 @@
 # Python 3.12 Alpine base every Fenton API starts from. The build stage uses the same image, so
 # the copied virtual environment links against the exact interpreter that runs it. Pulling it
 # needs ECR read access (scripts/docker-build.sh logs in when the image is not local).
-ARG FENTON_RUNTIME_IMAGE=573988763875.dkr.ecr.us-east-1.amazonaws.com/fenton-python-runtime@sha256:68cb43e180dbac8eec2304609977fed411dc0d001fc8fde2ba3e810e2b82f09d
+ARG FENTON_RUNTIME_IMAGE=573988763875.dkr.ecr.us-east-1.amazonaws.com/fenton-python-runtime@sha256:b9f404f80e5cb06be749514a1ab55723102c6478cedc796b620cd686027e8c95
 FROM node:24.18.0-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd AS claude-cli
 
 WORKDIR /opt/claude
@@ -48,19 +48,31 @@ LABEL org.opencontainers.image.created="${APP_BUILD_TIME}"
 LABEL org.opencontainers.image.title="code-monet"
 LABEL org.opencontainers.image.description="Code Monet - Autonomous AI artist"
 
+# bash: the Claude CLI's Bash tool refuses to run without bash or zsh.
+# The runtime already removed pip, setuptools and wheel; prove nothing reinstalled them, then
+# create the non-root runtime user before copying, so every COPY can set its owner.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache bash libstdc++ \
+    && test ! -e /usr/local/bin/uv \
+    && ! command -v pip \
+    && ! command -v wheel \
+    && /bin/busybox adduser -D -u 1000 appuser
+
 WORKDIR /app/server
 
-COPY server/pyproject.toml server/uv.lock server/alembic.ini ./
-COPY server/code_monet/ code_monet/
-COPY server/alembic/ alembic/
-COPY --from=build /app/server/.venv ./.venv
+# COPY --chown, never a later `chown -R /app`: that rewrote every file into a second full copy of
+# the virtual environment (361 MB of a 422 MB image).
+COPY --chown=appuser:appuser server/pyproject.toml server/uv.lock server/alembic.ini ./
+COPY --chown=appuser:appuser server/code_monet/ code_monet/
+COPY --chown=appuser:appuser server/alembic/ alembic/
+COPY --chown=appuser:appuser --from=build /app/server/.venv ./.venv
 COPY --from=claude-cli /opt/claude/claude /usr/local/bin/claude
 # The public site's page heads are rendered by the web build's own bundle
 # (see code_monet/prerender.py). It is built before this image (CI and the
 # release run `npm run build -w web`) so its template references exactly the
 # asset hashes nginx serves from the same build.
 COPY --from=claude-cli /usr/local/bin/node /usr/local/bin/node
-COPY web/dist/prerender/ /app/web/dist/prerender/
+COPY --chown=appuser:appuser web/dist/prerender/ /app/web/dist/prerender/
 
 # Alpine installs the SDK source distribution, which has no bundled CLI.
 # Verify the SDK resolves the separately locked musl executable.
@@ -69,19 +81,11 @@ RUN .venv/bin/python -c "import subprocess; from claude_agent_sdk import ClaudeA
 # Persistent data lives on the /app/data volume. Config paths are relative
 # (data/drawing_agent.db, data/agent_workspace/users) and resolve from this
 # WORKDIR, so data/ must be the volume, not a directory inside the image.
-RUN mkdir -p /app/data/logs && ln -s /app/data /app/server/data
-
-# bash: the Claude CLI's Bash tool refuses to run without bash or zsh.
-# The runtime already removed pip, setuptools and wheel; prove nothing reinstalled them, then
-# create the non-root runtime user.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache bash libstdc++ \
-    && node --version \
-    && test ! -e /usr/local/bin/uv \
-    && ! command -v pip \
-    && ! command -v wheel \
-    && /bin/busybox adduser -D -u 1000 appuser \
-    && chown -R appuser:appuser /app
+# Directories only (not -R), so they stay appuser's as before without copying their contents.
+RUN install -d -o appuser -g appuser /app/data /app/data/logs \
+    && ln -s /app/data /app/server/data \
+    && chown appuser:appuser /app /app/server /app/web /app/web/dist \
+    && node --version
 USER appuser
 
 # Expose port

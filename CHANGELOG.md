@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tracing is set up by Platform's shared bootstrap (`fenton-platform[telemetry]`, `configure_tracing`) instead of CodeMonet's own provider code. Spans stay X-Ray compatible; `/health` is no longer traced, outgoing httpx calls now are, and the unused gRPC exporter is gone. Tracing remains off in production.
 - The server image starts from Platform's shared Python runtime (`fenton-python-runtime`, pinned by digest) instead of its own `python:3.12-alpine` base, in both the build and runtime stages, so every Fenton API shares one Platform-built and scanned Python base. Releases still apply current Alpine updates on top. `scripts/docker-build.sh` pulls the base (logging in to ECR when needed), and the CI image job reads it through a pull-only role.
 - The release runs its database migration and deploy through Platform's shared release step (platform#513, `scripts/ci/platform-release.sh`) instead of its own SSM polling loops. Image scanning, public verification and home-host publishing are unchanged.
+- Server image 422 MB to 314 MB compressed: files are owned through COPY --chown instead of a final chown -R of /app, which copied the whole virtual environment into a second layer. Re-pins the shared runtime to Platform's 2026-12-10 refresh, the one every app now uses.
 
 ### Removed
 
