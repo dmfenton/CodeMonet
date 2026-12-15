@@ -1,8 +1,16 @@
 import {
   base64Url,
+  exchangePasskeyAssertion,
   exchangePlatformAuthorizationCode,
+  listPasskeys as listPasskeysRequest,
+  type PasskeyChallenge,
+  type PasskeySummary,
   type PlatformTokenResponse,
   refreshPlatformSession,
+  registerPasskey,
+  removePasskey as removePasskeyRequest,
+  requestPasskeyRegistrationOptions,
+  requestPasskeySignInOptions,
   requestPlatformAuthorization,
 } from '@code-monet/shared';
 import React, {
@@ -14,6 +22,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {
+  assertPasskey,
+  createPasskey,
+  PasskeyCanceledError,
+  type PasskeyRegistrationOptionsJSON,
+  type PasskeySignInOptionsJSON,
+} from '../auth/passkeys';
 import { getApiUrl } from '../config';
 
 const isServer = typeof window === 'undefined';
@@ -49,7 +64,16 @@ export interface AuthContextValue extends AuthState {
   recoverSession: () => void;
   requestMagicLink: (email: string) => Promise<{ success: boolean; error?: string }>;
   exchangeAuthorizationCode: (code: string) => Promise<{ success: boolean; error?: string }>;
+  /** Sign in with a passkey; `canceled` means the person dismissed the browser sheet. */
+  signInWithPasskey: () => Promise<PasskeyResult>;
+  addPasskey: () => Promise<PasskeyResult>;
+  listPasskeys: () => Promise<PasskeySummary[] | null>;
+  removePasskey: (id: string) => Promise<boolean>;
 }
+
+export type PasskeyResult = { success: true } | { success: false; canceled?: true; error?: string };
+
+const PASSKEY_REFUSED = "That passkey wasn't accepted. Use the emailed link instead.";
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -161,7 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     const refreshToken = storage.getItem(REFRESH_TOKEN_KEY);
     if (!refreshToken) return 'rejected';
     try {
-      const response = await refreshPlatformSession(refreshToken);
+      const response = await refreshPlatformSession(getApiUrl(), refreshToken);
       if (isDefinitiveRefreshRejection(response)) return 'rejected';
       if (!response.ok) return 'unavailable';
       return await establishSession((await response.json()) as PlatformTokenResponse);
@@ -227,7 +251,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
       );
       storage.setItem(CODE_VERIFIER_KEY, verifier);
-      const response = await requestPlatformAuthorization(email, challenge);
+      const response = await requestPlatformAuthorization(getApiUrl(), email, challenge);
       if (response.ok) return { success: true };
       storage.removeItem(CODE_VERIFIER_KEY);
       return { success: false, error: await errorMessage(response, 'Failed to send magic link') };
@@ -245,7 +269,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         if (!verifier) return { success: false, error: 'Sign-in request expired on this device' };
         storage.removeItem(CODE_VERIFIER_KEY);
         try {
-          const response = await exchangePlatformAuthorizationCode(code, verifier);
+          const response = await exchangePlatformAuthorizationCode(getApiUrl(), code, verifier);
           if (!response.ok) {
             return {
               success: false,
@@ -269,9 +293,111 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     [establishSession, runRecovery, restoreSession]
   );
 
+  const signInWithPasskey = useCallback(async (): Promise<PasskeyResult> => {
+    try {
+      const started = await requestPasskeySignInOptions(getApiUrl());
+      if (!started.ok) return { success: false, error: PASSKEY_REFUSED };
+      const challenge = (await started.json()) as PasskeyChallenge<PasskeySignInOptionsJSON>;
+      const assertion = await assertPasskey(challenge.public_key);
+      const response = await exchangePasskeyAssertion(
+        getApiUrl(),
+        challenge.challenge_id,
+        assertion
+      );
+      if (!response.ok) return { success: false, error: PASSKEY_REFUSED };
+      const outcome = await establishSession((await response.json()) as PlatformTokenResponse);
+      if (outcome === 'established') return { success: true };
+      if (outcome === 'unavailable') {
+        runRecovery(restoreSession);
+        return { success: false, error: 'Service temporarily unavailable, retrying' };
+      }
+      return { success: false, error: 'Identity could not be mapped to a CodeMonet user' };
+    } catch (error) {
+      if (error instanceof PasskeyCanceledError) return { success: false, canceled: true };
+      return { success: false, error: 'Passkey sign-in failed. Use the emailed link instead.' };
+    }
+  }, [establishSession, runRecovery, restoreSession]);
+
+  /** A usable access token for a signed-in Identity call, refreshing it first when stale. */
+  const currentBearer = useCallback(async (): Promise<string | null> => {
+    const token = storage.getItem(ACCESS_TOKEN_KEY);
+    if (token && !isTokenExpired(token)) return token;
+    if ((await refreshSession()) !== 'established') return null;
+    return storage.getItem(ACCESS_TOKEN_KEY);
+  }, [refreshSession]);
+
+  const addPasskey = useCallback(async (): Promise<PasskeyResult> => {
+    try {
+      const bearer = await currentBearer();
+      if (!bearer) return { success: false, error: 'Sign in again to add a passkey' };
+      const started = await requestPasskeyRegistrationOptions(getApiUrl(), bearer);
+      if (!started.ok) return { success: false, error: 'Could not start adding a passkey' };
+      const challenge = (await started.json()) as PasskeyChallenge<PasskeyRegistrationOptionsJSON>;
+      const credential = await createPasskey(challenge.public_key);
+      // The sheet may have been open long enough for the token to expire.
+      const latest = (await currentBearer()) ?? bearer;
+      const response = await registerPasskey(
+        getApiUrl(),
+        latest,
+        challenge.challenge_id,
+        credential
+      );
+      if (response.ok) return { success: true };
+      return { success: false, error: 'Identity did not accept the passkey' };
+    } catch (error) {
+      if (error instanceof PasskeyCanceledError) return { success: false, canceled: true };
+      return { success: false, error: 'Could not add a passkey' };
+    }
+  }, [currentBearer]);
+
+  const listPasskeys = useCallback(async (): Promise<PasskeySummary[] | null> => {
+    try {
+      const bearer = await currentBearer();
+      if (!bearer) return null;
+      const response = await listPasskeysRequest(getApiUrl(), bearer);
+      if (!response.ok) return null;
+      return ((await response.json()) as { passkeys: PasskeySummary[] }).passkeys;
+    } catch {
+      return null;
+    }
+  }, [currentBearer]);
+
+  const removePasskey = useCallback(
+    async (id: string): Promise<boolean> => {
+      try {
+        const bearer = await currentBearer();
+        if (!bearer) return false;
+        return (await removePasskeyRequest(getApiUrl(), bearer, id)).ok;
+      } catch {
+        return false;
+      }
+    },
+    [currentBearer]
+  );
+
   const value = useMemo(
-    () => ({ ...state, signOut, recoverSession, requestMagicLink, exchangeAuthorizationCode }),
-    [state, signOut, recoverSession, requestMagicLink, exchangeAuthorizationCode]
+    () => ({
+      ...state,
+      signOut,
+      recoverSession,
+      requestMagicLink,
+      exchangeAuthorizationCode,
+      signInWithPasskey,
+      addPasskey,
+      listPasskeys,
+      removePasskey,
+    }),
+    [
+      state,
+      signOut,
+      recoverSession,
+      requestMagicLink,
+      exchangeAuthorizationCode,
+      signInWithPasskey,
+      addPasskey,
+      listPasskeys,
+      removePasskey,
+    ]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

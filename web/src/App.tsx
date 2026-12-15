@@ -35,6 +35,7 @@ import { DebugPanel } from './components/DebugPanel';
 import { BrandMark } from './components/brand/BrandMark';
 import { Icon } from './components/brand/Icon';
 import { NewPieceDialog, type CanvasDimensions } from './components/studio/NewPieceDialog';
+import { PasskeysDialog } from './components/studio/PasskeysDialog';
 import { Notebook } from './components/studio/Notebook';
 import { StageBar } from './components/studio/StageBar';
 import { StudioMenu } from './components/studio/StudioMenu';
@@ -231,6 +232,8 @@ function App(): React.ReactElement {
   }, [state.paused, setPaused, send]);
 
   const [newPieceOpen, setNewPieceOpen] = useState(false);
+  const [passkeysOpen, setPasskeysOpen] = useState(false);
+  const closePasskeys = useCallback(() => setPasskeysOpen(false), []);
   const closeNewPiece = useCallback(() => setNewPieceOpen(false), []);
   const handleStart = useCallback(
     (direction: string | undefined, style: DrawingStyleType, canvas: CanvasDimensions) => {
@@ -389,6 +392,7 @@ function App(): React.ReactElement {
             onClear={handleClear}
             debugVisible={showDebug}
             onToggleDebug={() => setShowDebug((v) => !v)}
+            onPasskeys={() => setPasskeysOpen(true)}
             onSignOut={signOut}
           />
         </div>
@@ -477,6 +481,7 @@ function App(): React.ReactElement {
         )}
       </main>
 
+      {passkeysOpen && <PasskeysDialog onClose={closePasskeys} />}
       {newPieceOpen && (
         <NewPieceDialog
           initialStyle={state.drawingStyle}

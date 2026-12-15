@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 
 from code_monet.anthropic_wif import anthropic_wif_configuration
 from code_monet.auth import auth_router, dependencies
+from code_monet.auth.identity_relay import router as identity_relay_router
 from code_monet.auth.platform import IdentityUnavailableError
 from code_monet.config import settings
 from code_monet.idle import ActivityMiddleware, exit_when_idle, idle_tracker
@@ -135,6 +136,9 @@ app.add_middleware(
 
 # Add auth routes
 app.include_router(auth_router)
+
+# Same-origin relay to Fenton Identity for the web app (Identity serves no CORS)
+app.include_router(identity_relay_router)
 
 # Add share routes (public + authenticated)
 app.include_router(share_router)

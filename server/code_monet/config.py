@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     identity_jwks_url: str = "https://identity.dmfenton.net/.well-known/jwks.json"
     identity_audience: str = "codemonet-api"
     identity_client_id: str = "net.dmfenton.codemonet"
+    identity_redirect_uri: str = "https://monet.dmfenton.net/auth/callback"
     identity_household_id: str = "fenton"
 
     # Public site base URL (share links)

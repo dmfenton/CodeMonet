@@ -10,16 +10,18 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_tenant_manifest_matches_code_monet_identity_contract() -> None:
     manifest = json.loads((ROOT / "fenton-platform.tenant.json").read_text(encoding="utf-8"))
     client = manifest["oauth"]["clients"][0]
-    shared_auth = (ROOT / "shared/src/auth/platform.ts").read_text(encoding="utf-8")
+    ios_auth = (ROOT / "ios/CodeMonet/Services/AuthService.swift").read_text(encoding="utf-8")
     ios_project = (ROOT / "ios/project.yml").read_text(encoding="utf-8")
     server_config = (ROOT / "server/code_monet/config.py").read_text(encoding="utf-8")
 
     assert manifest["schema_version"] == 1
     assert manifest["app_id"] == "codemonet"
     assert len(manifest["oauth"]["clients"]) == 1
-    assert f"PLATFORM_CLIENT_ID = '{client['client_id']}'" in shared_auth
+    # The web app reaches Identity through the server relay, which sets both fields.
     assert len(client["redirect_uris"]) == 1
-    assert f"PLATFORM_REDIRECT_URI = '{client['redirect_uris'][0]}'" in shared_auth
+    assert f'identity_redirect_uri: str = "{client["redirect_uris"][0]}"' in server_config
+    assert f'identityClientID = "{client["client_id"]}"' in ios_auth
+    assert f'redirectURI: "{client["redirect_uris"][0]}"' in ios_auth
     assert f'identity_audience: str = "{client["audience"]}"' in server_config
     assert f'identity_client_id: str = "{client["client_id"]}"' in server_config
     assert f"CFBundleDisplayName: {manifest['presentation']['sign_in_name']}" in ios_project
