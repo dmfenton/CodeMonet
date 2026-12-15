@@ -112,7 +112,7 @@ public final class AuthService {
     }
 
     /// Code Monet's OAuth client at Fenton Identity (docs/auth.md).
-    static let identityClientID = "net.dmfenton.codemonet"
+    nonisolated static let identityClientID = "net.dmfenton.codemonet"
 
     public var bearerToken: String? {
         debugToken ?? controller.session?.bearerToken
