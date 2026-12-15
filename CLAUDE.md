@@ -152,8 +152,13 @@ CI jobs only run when relevant code changes:
 | Server (Postgres)  | `server/**` (suite on a DSQL-shaped Postgres, `scripts/postgres-tests.sh`) |
 | Frontend (web)     | `web/**`, `shared/**`, `package*.json`            |
 | Replay Tests       | `web/**`, `shared/**`, `package*.json`            |
-| iOS (Swift)        | `ios/**`, pushes to `main` only (GitHub-hosted `macos-26`; check iOS locally before a PR) |
+| iOS (Swift)        | `ios/**`, pushes to `main` only (GitHub-hosted `macos-26`, steps in `ios.yml`; before a PR, check iOS locally or dispatch `ios.yml` on the branch) |
 | Docker Build       | `server/**` (after Server job passes)            |
+
+A cloud session has no Swift toolchain: before opening a PR that touches `ios/`, compile it with
+`gh api -X POST repos/dmfenton/CodeMonet/actions/workflows/ios.yml/dispatches -f ref=<branch>` and read the run
+(`gh api "repos/dmfenton/CodeMonet/actions/runs?branch=<branch>&event=workflow_dispatch"`). It runs the
+MonetKit tests and the unsigned simulator build, the same steps CI runs on `main` (CodeMonet#426).
 
 The "CI Success" job consolidates results - it passes if all jobs either pass or are appropriately skipped.
 "Detect Changes" and "CI Success" run on GitHub-hosted `ubuntu-latest` (free for this public

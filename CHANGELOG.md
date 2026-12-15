@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- iOS CI steps move to `.github/workflows/ios.yml`, which `ci.yml` calls on pushes to main and a branch author can dispatch before merge, so a cloud session can compile iOS changes without the laptop (#426).
+
 ## [1.45.0] - 2026-12-15
 
 ### Added
