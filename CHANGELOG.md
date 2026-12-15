@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-15
+
 ### Added
 
 - `scripts/changelog-add.py <Section> "<entry>"` adds a changelog entry under `## [Unreleased]` only, merging that block's repeated subsection headings into one set (#419).
@@ -1372,7 +1374,8 @@ Releases 1.39.4 through 1.40.1 were tagged without changelog sections; these ent
 - Canvas rasterization for agent vision
 - React Native mobile app with Expo
 
-[Unreleased]: https://github.com/dmfenton/CodeMonet/compare/v1.44.6...HEAD
+[Unreleased]: https://github.com/dmfenton/CodeMonet/compare/v1.45.0...HEAD
+[1.45.0]: https://github.com/dmfenton/CodeMonet/compare/v1.44.7...v1.45.0
 [1.44.6]: https://github.com/dmfenton/CodeMonet/compare/v1.44.5...v1.44.6
 [1.44.5]: https://github.com/dmfenton/CodeMonet/compare/v1.44.4...v1.44.5
 [1.44.4]: https://github.com/dmfenton/CodeMonet/compare/v1.44.3...v1.44.4
