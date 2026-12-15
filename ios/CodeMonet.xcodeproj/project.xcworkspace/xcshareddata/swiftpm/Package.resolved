@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/dmfenton/platform.git",
       "state" : {
-        "revision" : "23102495db807d551b56a2ffdf4d38fabd8097ed",
-        "version" : "1.3.0"
+        "revision" : "acad50e7176f215b3b5e0abadbd74217ef669c69",
+        "version" : "1.5.0"
       }
     }
   ],

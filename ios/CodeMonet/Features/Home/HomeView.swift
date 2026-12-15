@@ -239,9 +239,10 @@ private struct RecentCard: View {
     }
 }
 
-/// The signed-in account: initials avatar with the email and Sign out.
+/// The signed-in account: initials avatar with the email, Passkeys and Sign out.
 private struct AccountMenu: View {
     @Environment(AppEnvironment.self) private var environment
+    @State private var showsPasskeys = false
 
     private var email: String? {
         if case let .signedIn(user) = environment.auth.state { return user.email }
@@ -254,6 +255,10 @@ private struct AccountMenu: View {
                 if let email {
                     Text(email)
                 }
+                Button("Passkeys", systemImage: "person.badge.key") {
+                    showsPasskeys = true
+                }
+                .accessibilityIdentifier("home-account-passkeys")
                 Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     Task { await environment.auth.signOut() }
                 }
@@ -267,6 +272,9 @@ private struct AccountMenu: View {
             }
             .accessibilityLabel("Account")
             .accessibilityIdentifier("home-account-menu")
+            .sheet(isPresented: $showsPasskeys) {
+                PasskeysView()
+            }
         }
     }
 

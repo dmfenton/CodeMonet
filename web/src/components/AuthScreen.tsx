@@ -1,8 +1,9 @@
 /**
- * Authentication Screen - Magic link only
+ * Authentication Screen - emailed sign-in link or passkey
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { passkeysSupported } from '../auth/passkeys';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from './brand/Icon';
 import { Wordmark } from './brand/BrandMark';
@@ -13,7 +14,9 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({ onBack }: AuthScreenProps): React.ReactElement {
-  const { requestMagicLink } = useAuth();
+  const { requestMagicLink, signInWithPasskey } = useAuth();
+  const [canUsePasskey, setCanUsePasskey] = useState(false);
+  useEffect(() => setCanUsePasskey(passkeysSupported()), []);
 
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +53,14 @@ export function AuthScreen({ onBack }: AuthScreenProps): React.ReactElement {
     }
   };
 
+  const handlePasskey = async (): Promise<void> => {
+    clearMessages();
+    setLoading(true);
+    const result = await signInWithPasskey();
+    setLoading(false);
+    if (!result.success && !result.canceled) setError(result.error ?? 'Passkey sign-in failed');
+  };
+
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     setEmail(e.target.value);
     clearMessages();
@@ -67,7 +78,7 @@ export function AuthScreen({ onBack }: AuthScreenProps): React.ReactElement {
         <div className="auth-header">
           <Wordmark size="lg" />
           <h1 className="auth-title">Enter the studio</h1>
-          <p className="auth-subtitle">We&apos;ll email you a sign-in link.</p>
+          <p className="auth-subtitle">We&apos;ll email you a sign-in link, or use your passkey.</p>
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit}>
@@ -99,6 +110,17 @@ export function AuthScreen({ onBack }: AuthScreenProps): React.ReactElement {
           <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
             {loading ? <span className="spinner spinner-sm" /> : 'Send sign-in link'}
           </button>
+          {canUsePasskey && (
+            <button
+              type="button"
+              className="btn btn-ghost auth-submit"
+              data-testid="auth-passkey-button"
+              disabled={loading}
+              onClick={() => void handlePasskey()}
+            >
+              Sign in with passkey
+            </button>
+          )}
         </form>
 
         <p className="auth-note">Sign-in is provided by the private Fenton identity service.</p>

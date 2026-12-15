@@ -75,6 +75,34 @@ private struct AuthTestIdentityClient: MagicLinkAuthenticationClient {
     }
 }
 
+private struct AuthTestPasskeyClient: PasskeyIdentityClient {
+    func signInOptions() async throws -> PasskeyChallenge<PasskeySignInOptions> {
+        let json = #"{"challenge_id":"ch","public_key":{"rpId":"dmfenton.net","challenge":"x"}}"#
+        return try JSONDecoder().decode(PasskeyChallenge<PasskeySignInOptions>.self, from: Data(json.utf8))
+    }
+    func signIn(challengeID: String, credential: PasskeyCredentialJSON) async throws -> AuthSession {
+        Issue.record("a canceled sheet must not reach Identity")
+        throw PasskeyError.refused
+    }
+    func registrationOptions(bearerToken: String) async throws -> PasskeyChallenge<PasskeyRegistrationOptions> {
+        throw PasskeyError.refused
+    }
+    func register(bearerToken: String, challengeID: String, credential: PasskeyCredentialJSON) async throws -> PasskeySummary {
+        throw PasskeyError.refused
+    }
+    func passkeys(bearerToken: String) async throws -> [PasskeySummary] { [] }
+    func removePasskey(id: String, bearerToken: String) async throws {}
+}
+
+private struct AuthCanceledPasskeySheet: PasskeyAuthenticating {
+    func createPasskey(_ options: PasskeyRegistrationOptions) async throws -> PasskeyCredentialJSON {
+        throw PasskeyError.canceled
+    }
+    func assertPasskey(_ options: PasskeySignInOptions) async throws -> PasskeyCredentialJSON {
+        throw PasskeyError.canceled
+    }
+}
+
 @Suite("AuthService recovery")
 struct AuthServiceRecoveryTests {
     @Test("late 401s share the Platform rotation, and a rejected replay ends only that session")
@@ -143,6 +171,30 @@ struct AuthServiceRecoveryTests {
 
         await gate.release()
         await exchange.value
+    }
+
+    @Test("a dismissed passkey sheet leaves the app signed out with nothing to show")
+    @MainActor
+    func canceledPasskeySignIn() async throws {
+        let controller = AuthenticationController(
+            client: AuthTestIdentityClient(),
+            sessionStore: AuthTestStore(AuthSession(bearerToken: "unused", refreshToken: "unused")),
+            pendingAuthorizationStore: AuthTestPendingStore()
+        )
+        await controller.signOut()
+        let apiURL = try #require(URL(string: "http://localhost:8000"))
+        let socketURL = try #require(URL(string: "ws://localhost:8000"))
+        let auth = AuthService(
+            environment: CodeMonetEnvironment(apiBaseURL: apiURL, wsBaseURL: socketURL),
+            controller: controller,
+            passkeyClient: AuthTestPasskeyClient()
+        )
+
+        await #expect(throws: PasskeyError.canceled) {
+            try await auth.signInWithPasskey(authenticator: AuthCanceledPasskeySheet())
+        }
+        #expect(auth.bearerToken == nil)
+        #expect(PasskeyErrorPresentation.message(for: PasskeyError.canceled) == nil)
     }
 }
 

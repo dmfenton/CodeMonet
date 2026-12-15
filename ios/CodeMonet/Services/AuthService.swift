@@ -46,6 +46,10 @@ public final class AuthService {
 
     private let environment: CodeMonetEnvironment
     private let controller: AuthenticationController
+    /// Fenton Identity's passkey calls for this client. One passkey, held in
+    /// iCloud Keychain for relying party `dmfenton.net`, signs in to every
+    /// Fenton app (Platform `swift/README-Passkeys.md`).
+    private let passkeyClient: any PasskeyIdentityClient
     /// Deferred rather than built in `init` so its `TokenProviding`
     /// conformance can reference `self` directly. This replaces an earlier
     /// `TokenBox` seam that started with a `{ nil }` placeholder closure and
@@ -73,10 +77,11 @@ public final class AuthService {
 
     public convenience init(environment: CodeMonetEnvironment) {
         let identityAPI = MobileAPIClient(baseURL: CodeMonetEnvironment.identityBaseURL)
+        let passkeyClient = FentonPasskeyClient(identityAPI: identityAPI, clientID: Self.identityClientID)
         let codeMonetAPI = MobileAPIClient(baseURL: environment.apiBaseURL)
         let client = FentonIdentityClient(
             identityAPI: identityAPI,
-            clientID: "net.dmfenton.codemonet",
+            clientID: Self.identityClientID,
             redirectURI: "https://monet.dmfenton.net/auth/callback",
             fetchIdentity: { bearerToken in
                 let data = try await codeMonetAPI.data(path: "/auth/me", bearerToken: bearerToken)
@@ -90,13 +95,24 @@ public final class AuthService {
             sessionStore: stores.session,
             pendingAuthorizationStore: stores.pendingAuthorization
         )
-        self.init(environment: environment, controller: controller)
+        self.init(environment: environment, controller: controller, passkeyClient: passkeyClient)
     }
 
-    init(environment: CodeMonetEnvironment, controller: AuthenticationController) {
+    init(
+        environment: CodeMonetEnvironment,
+        controller: AuthenticationController,
+        passkeyClient: any PasskeyIdentityClient = FentonPasskeyClient(
+            identityAPI: MobileAPIClient(baseURL: CodeMonetEnvironment.identityBaseURL),
+            clientID: AuthService.identityClientID
+        )
+    ) {
         self.environment = environment
         self.controller = controller
+        self.passkeyClient = passkeyClient
     }
+
+    /// Code Monet's OAuth client at Fenton Identity (docs/auth.md).
+    nonisolated static let identityClientID = "net.dmfenton.codemonet"
 
     public var bearerToken: String? {
         debugToken ?? controller.session?.bearerToken
@@ -159,6 +175,31 @@ public final class AuthService {
         state = .exchangingCode
         try await controller.exchangeAuthorizationCode(code)
         await verifyIdentityMapping()
+    }
+
+    /// Signs in with a passkey from Apple's sheet, then applies the same
+    /// identity-mapping check as an emailed code. A dismissed sheet or a
+    /// refused ceremony leaves the app signed out and throws; the emailed
+    /// link stays the recovery path.
+    public func signInWithPasskey(authenticator: any PasskeyAuthenticating) async throws {
+        try await controller.signInWithPasskey(passkeyClient, authenticator: authenticator)
+        state = .exchangingCode
+        await verifyIdentityMapping()
+    }
+
+    /// Adds a passkey for the signed-in person (Identity caps a person at ten).
+    @discardableResult
+    public func addPasskey(authenticator: any PasskeyAuthenticating) async throws -> PasskeySummary {
+        try await controller.addPasskey(passkeyClient, authenticator: authenticator)
+    }
+
+    public func passkeys() async throws -> [PasskeySummary] {
+        try await controller.passkeys(passkeyClient)
+    }
+
+    /// Removes the passkey everywhere: every Fenton app refuses it afterwards.
+    public func removePasskey(id: String) async throws {
+        try await controller.removePasskey(id: id, using: passkeyClient)
     }
 
     public func signOut() async {

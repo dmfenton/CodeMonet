@@ -1,5 +1,5 @@
 /**
- * Overflow menu for the studio top bar: gallery, drawing, clear, debug, sign out.
+ * Overflow menu for the studio top bar: gallery, drawing, clear, debug, passkeys, sign out.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ interface StudioMenuProps {
   onClear: () => void;
   debugVisible?: boolean;
   onToggleDebug?: () => void;
+  onPasskeys: () => void;
   onSignOut: () => void;
 }
 
@@ -21,6 +22,7 @@ export function StudioMenu({
   onClear,
   debugVisible,
   onToggleDebug,
+  onPasskeys,
   onSignOut,
 }: StudioMenuProps): React.ReactElement {
   const [open, setOpen] = useState(false);
@@ -140,6 +142,15 @@ export function StudioMenu({
             </button>
           )}
           <div className="studio-menu-sep" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className="studio-menu-item"
+            onClick={run(onPasskeys)}
+          >
+            Passkeys
+          </button>
           <button
             type="button"
             role="menuitem"

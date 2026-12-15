@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `scripts/changelog-add.py <Section> "<entry>"` adds a changelog entry under `## [Unreleased]` only, merging that block's repeated subsection headings into one set (#419).
+- Passkey sign-in on iPhone and web through Fenton Identity (one passkey for every Fenton app); a Passkeys sheet adds, lists and removes them.
 
 ### Changed
 
@@ -20,11 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The server image starts from Platform's shared Python runtime (`fenton-python-runtime`, pinned by digest) instead of its own `python:3.12-alpine` base, in both the build and runtime stages, so every Fenton API shares one Platform-built and scanned Python base. Releases still apply current Alpine updates on top. `scripts/docker-build.sh` pulls the base (logging in to ECR when needed), and the CI image job reads it through a pull-only role.
 - The release runs its database migration and deploy through Platform's shared release step (platform#513, `scripts/ci/platform-release.sh`) instead of its own SSM polling loops. Image scanning, public verification and home-host publishing are unchanged.
 - Server image 422 MB to 314 MB compressed: files are owned through COPY --chown instead of a final chown -R of /app, which copied the whole virtual environment into a second layer. Re-pins the shared runtime to Platform's 2026-12-10 refresh, the one every app now uses.
+- Platform libraries move to v1.5.0.
 
 ### Removed
 
 - EC2-era release and ops leftovers (EC2 retired 2026-12-09): the release workflow drops the ignored `DEPLOY_DOCUMENT`/`DEPLOY_PARAMETERS`/`DEPLOY_COMMENT`/`INSTANCE_ID`/`DEPLOY_TIMEOUT_SECONDS` inputs, the manifest publish drops `FENTON_PLATFORM_INSTANCE_ID`, `scripts/sync-prod.py` and `/sync-prod` (they ran over Platform's deleted `box` CLI) are deleted, and the docs no longer point at `box`. No behavior change.
 - The retired local sign-in: password signup/signin, app-local refresh, magic links and 6-digit codes (already 404 in production), their SES email sending, invite codes and the `invite` CLI, and the bcrypt/passlib dependency. Fenton Identity is the only sign-in; `user create EMAIL` adds a user. Tables are left in place for a later migration.
+
+### Fixed
+
+- Web sign-in reaches Fenton Identity through the server's same-origin relay (/auth/identity/*); Identity serves no CORS, so the browser's direct calls failed.
 
 ### Security
 

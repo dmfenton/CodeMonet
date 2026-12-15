@@ -5,6 +5,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:monet.dmfenton.net</string>
+		<string>webcredentials:dmfenton.net</string>
 	</array>
 </dict>
 </plist>

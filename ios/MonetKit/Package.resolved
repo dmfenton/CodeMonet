@@ -1,13 +1,13 @@
 {
-  "originHash" : "c1a3aadb3e3a65b69ebadd60675e36b6b778784978a018385a3d75e4e9687d9b",
+  "originHash" : "312ee9f17773a831efb4d69e187ff936b90ce2414939c7778afd82b903978218",
   "pins" : [
     {
       "identity" : "platform",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/dmfenton/platform.git",
       "state" : {
-        "revision" : "23102495db807d551b56a2ffdf4d38fabd8097ed",
-        "version" : "1.3.0"
+        "revision" : "acad50e7176f215b3b5e0abadbd74217ef669c69",
+        "version" : "1.5.0"
       }
     }
   ],

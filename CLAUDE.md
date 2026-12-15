@@ -649,7 +649,9 @@ See [docs/database.md](docs/database.md) for full CLI commands and workspace det
 ## Authentication
 
 Fenton Identity is the only sign-in (OAuth with PKCE; its link arrives by email and opens the app
-through a Universal Link). CodeMonet verifies the platform access token and maps it to an existing
+through a Universal Link); passkeys (relying party `dmfenton.net`) sign in on iPhone and web. The
+web app reaches Identity only through the server's `/auth/identity/*` relay, because Identity serves
+no CORS. CodeMonet verifies the platform access token and maps it to an existing
 user (`cli user create EMAIL`). `JWT_SECRET` is needed only for development `/auth/dev-token` tokens:
 
 ```bash

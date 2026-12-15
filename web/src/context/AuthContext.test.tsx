@@ -77,7 +77,7 @@ describe('AuthContext', () => {
 
     expect(localStorage.getItem('auth_access_token')).toBe(refreshed);
     expect(localStorage.getItem('auth_refresh_token')).toBe('refresh-2');
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://identity.dmfenton.net/v1/oauth/token');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/auth/identity/token');
   });
 
   it('keeps the stored session and retries when the server cannot give a verdict', async () => {
@@ -172,12 +172,11 @@ describe('AuthContext', () => {
     });
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('https://identity.dmfenton.net/v1/authorization/requests');
-    expect(JSON.parse(String(init?.body))).toMatchObject({
+    // Identity serves no CORS: the server relay adds the client ID and callback URL.
+    expect(url).toBe('/api/auth/identity/authorization/requests');
+    expect(JSON.parse(String(init?.body))).toEqual({
       email: 'owner@example.com',
-      client_id: 'net.dmfenton.codemonet',
-      redirect_uri: 'https://monet.dmfenton.net/auth/callback',
-      code_challenge_method: 'S256',
+      code_challenge: expect.any(String),
     });
     expect(localStorage.getItem('auth_code_verifier')).toBeTruthy();
   });
@@ -265,5 +264,87 @@ describe('AuthContext', () => {
     expect(localStorage.getItem('auth_access_token')).toBeNull();
     expect(localStorage.getItem('auth_refresh_token')).toBeNull();
     expect(localStorage.getItem('auth_code_verifier')).toBeNull();
+  });
+
+  describe('passkeys', () => {
+    class FakePublicKeyCredential {
+      rawId = new Uint8Array([1, 2]).buffer;
+      response = {
+        clientDataJSON: new Uint8Array([3]).buffer,
+        authenticatorData: new Uint8Array([4]).buffer,
+        signature: new Uint8Array([5]).buffer,
+        userHandle: null,
+      };
+    }
+
+    function stubCredentials(get: () => Promise<unknown>): void {
+      vi.stubGlobal('PublicKeyCredential', FakePublicKeyCredential);
+      Object.defineProperty(navigator, 'credentials', { value: { get }, configurable: true });
+    }
+
+    it('signs in with a passkey through the relay and the user boundary', async () => {
+      const accessToken = token(Math.floor(Date.now() / 1000) + 3600);
+      stubCredentials(async () => new FakePublicKeyCredential());
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      fetchMock
+        .mockResolvedValueOnce(
+          response(true, {
+            challenge_id: 'ch',
+            public_key: { rpId: 'dmfenton.net', challenge: 'AQ' },
+          })
+        )
+        .mockResolvedValueOnce(
+          response(true, {
+            access_token: accessToken,
+            refresh_token: 'refresh-token',
+            expires_in: 900,
+            token_type: 'Bearer',
+          })
+        )
+        .mockResolvedValueOnce(response(true, { id: 'user-1', email: 'owner@example.com' }));
+
+      await act(async () => {
+        expect(await result.current.signInWithPasskey()).toEqual({ success: true });
+      });
+
+      expect(result.current.isAuthenticated).toBe(true);
+      const [, grant] = fetchMock.mock.calls[1] ?? [];
+      expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/auth/identity/passkeys/sign-in/options');
+      expect(JSON.parse(String(grant?.body))).toEqual({
+        grant_type: 'passkey',
+        challenge_id: 'ch',
+        credential: {
+          id: 'AQI',
+          rawId: 'AQI',
+          type: 'public-key',
+          response: { clientDataJSON: 'Aw', authenticatorData: 'BA', signature: 'BQ' },
+          clientExtensionResults: {},
+        },
+      });
+    });
+
+    it('treats a dismissed sheet as nothing to show', async () => {
+      stubCredentials(async () => {
+        throw new DOMException('dismissed', 'NotAllowedError');
+      });
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      fetchMock.mockResolvedValueOnce(
+        response(true, {
+          challenge_id: 'ch',
+          public_key: { rpId: 'dmfenton.net', challenge: 'AQ' },
+        })
+      );
+
+      await act(async () => {
+        expect(await result.current.signInWithPasskey()).toEqual({
+          success: false,
+          canceled: true,
+        });
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.current.isAuthenticated).toBe(false);
+    });
   });
 });
