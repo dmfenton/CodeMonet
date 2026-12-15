@@ -1,0 +1,61 @@
+name: iOS (Swift)
+
+# The MonetKit tests and the unsigned simulator build, in one place for two callers:
+# - ci.yml calls it on pushes to main;
+# - a branch author dispatches it before merge, so a cloud session with no Swift toolchain can
+#   compile iOS changes without Daniel's laptop (CodeMonet#426):
+#   gh api -X POST repos/dmfenton/CodeMonet/actions/workflows/ios.yml/dispatches -f ref=<branch>
+# Only people with write access can dispatch a workflow, and it runs that same-repository branch,
+# so the Platform deploy key never reaches fork code. GitHub-hosted macOS: this repository is
+# public, so the minutes are free, and each run gets a fresh VM that never touches the laptop.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  ios:
+    name: iOS (Swift)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      # Tagged Platform libraries (server/uv.lock, Swift packages): fetched with the deploy key.
+      - name: Platform git access
+        env:
+          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        run: bash scripts/ci/platform-git-access.sh
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Run MonetKit tests
+        working-directory: ios/MonetKit
+        run: swift test
+
+      # Hosted runners are fresh VMs, so the job installs its own tools.
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build app (iOS Simulator, unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project CodeMonet.xcodeproj -scheme CodeMonet \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData-ci-ios" \
+            -scmProvider system -disableAutomaticPackageResolution \
+            build CODE_SIGNING_ALLOWED=NO
