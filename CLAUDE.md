@@ -608,8 +608,11 @@ any app behavior — see `docs/ios-deployment.md`.
 
 ## Server Deployment (AWS)
 
-Deploy to production by tagging `main`. The release run waits for Daniel's Face ID tap before it
-gets AWS access (see [docs/infrastructure.md](docs/infrastructure.md)):
+Deploy to production by tagging `main`. The release run builds and scans the image first, with only
+Platform's ungated, pull-only `github-actions-python-runtime-pull` role (it can read the shared runtime
+from ECR, nothing else), so a failing build or scan never asks for the tap. Its release AWS access
+(push, S3 sync, migrations, deploy) comes only after Daniel's Face ID tap (see
+[docs/infrastructure.md](docs/infrastructure.md)):
 
 ```bash
 git checkout main && git pull origin main

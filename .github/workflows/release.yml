@@ -103,34 +103,26 @@ jobs:
           echo "Web frontend built successfully (v$VERSION)"
           ls -la web/dist/
 
-      # Every release waits for Daniel's Face ID (owner decision 2026-11-28). Platform's release-gate
-      # action is private, so this public repository checks out its client at a pinned commit (as
-      # for the manifest publisher) and runs it: the job's AWS access arrives after his tap.
-      - name: Check out Platform's release gate client
-        uses: actions/checkout@v6
-        with:
-          repository: dmfenton/platform
-          ref: bd1e2ac647a6e8c27fc46dc68de66e5685d29cf2 # platform#914 #916
-          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
-          persist-credentials: false
-          path: .fenton-release-gate
-          sparse-checkout: .github/actions/release-gate
-      - name: Get release access (Daniel's Face ID)
-        run: python3 .fenton-release-gate/.github/actions/release-gate/release_gate_client.py github-actions-codemonet-release ${{ env.AWS_REGION }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}  # the step's release notes read the commits since the last release
-
       - name: Prepare isolated Docker credentials
         run: |
           docker_config="$RUNNER_TEMP/codemonet-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           install -d -m 0700 "$docker_config"
           printf 'DOCKER_CONFIG=%s\n' "$docker_config" >> "$GITHUB_ENV"
 
-      - name: Login to Amazon ECR
+      # Build and scan BEFORE the Face ID gate, so a failing build or scan stops the run before Daniel
+      # is asked to tap (Fleet 2026-12-19). The shared Python runtime comes from Platform's ungated,
+      # pull-only role; the gate's credentials then replace it for the push and deploy.
+      - name: Get pull-only access for the build
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6
+        with:
+          role-to-assume: arn:aws:iam::573988763875:role/github-actions-python-runtime-pull
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR for the build
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, tag, and push backend image to Amazon ECR
+      - name: Build and scan backend image
         id: build
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -156,12 +148,37 @@ jobs:
             --exit-code 1 --no-progress --scanners vuln,secret --severity HIGH,CRITICAL \
             $ECR_REGISTRY/$ECR_REPOSITORY:v$VERSION
 
-          # Push both tags
+          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$ARTIFACT_TAG" >> $GITHUB_OUTPUT
+
+      # Every release waits for Daniel's Face ID (owner decision 2026-11-28). Platform's release-gate
+      # action is private, so this public repository checks out its client at a pinned commit (as
+      # for the manifest publisher) and runs it: the job's AWS access arrives after his tap.
+      - name: Check out Platform's release gate client
+        uses: actions/checkout@v6
+        with:
+          repository: dmfenton/platform
+          ref: bd1e2ac647a6e8c27fc46dc68de66e5685d29cf2 # platform#914 #916
+          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          persist-credentials: false
+          path: .fenton-release-gate
+          sparse-checkout: .github/actions/release-gate
+      - name: Get release access (Daniel's Face ID)
+        run: python3 .fenton-release-gate/.github/actions/release-gate/release_gate_client.py github-actions-codemonet-release ${{ env.AWS_REGION }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # the step's release notes read the commits since the last release
+
+      - name: Login to Amazon ECR with release access
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Push backend image to Amazon ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ARTIFACT_TAG: ${{ steps.version.outputs.artifact_tag }}
+        run: |
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:v$VERSION
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$ARTIFACT_TAG
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
-
-          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$ARTIFACT_TAG" >> $GITHUB_OUTPUT
 
       - name: Sync web build to S3
         # nginx.conf and the platform compose files are owned by
