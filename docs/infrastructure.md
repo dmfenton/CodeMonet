@@ -26,7 +26,9 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-This triggers `.github/workflows/release.yml`. Before it touches AWS, the job waits for Daniel's
+This triggers `.github/workflows/release.yml`. It first builds and scans the backend image with
+Platform's ungated `github-actions-python-runtime-pull` role, which can only read the shared runtime
+from ECR. Before it can push, sync, migrate or deploy, the job waits for Daniel's
 Face ID (owner decision 2026-11-28): Platform's release gate client, checked out at a pinned commit
 because this public repository cannot use Platform's private actions, asks
 `approve.dmfenton.net/api/release` for `github-actions-codemonet-release` and gets it only after his
