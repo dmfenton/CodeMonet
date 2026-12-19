@@ -609,7 +609,9 @@ any app behavior — see `docs/ios-deployment.md`.
 ## Server Deployment (AWS)
 
 Deploy to production by tagging `main`. The release run waits for Daniel's Face ID tap before it
-gets AWS access (see [docs/infrastructure.md](docs/infrastructure.md)):
+gets AWS access (see [docs/infrastructure.md](docs/infrastructure.md)). It builds and scans the image
+first, pulling the shared runtime with Platform's ungated, pull-only `github-actions-python-runtime-pull`
+role, so a failing build or scan never asks for the tap; the tap only unlocks push and deploy:
 
 ```bash
 git checkout main && git pull origin main
