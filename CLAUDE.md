@@ -624,9 +624,10 @@ Migrations run in each release. Since 2026-12-06 the Mac mini is production; EC2
 2026-12-09 and Platform's `box` CLI with it, so there is no ad-hoc shell on production and the
 `sync-prod.py` production-to-dev sync is gone. Read production with `scripts/diagnose.py` and
 CloudWatch (`docs/infrastructure.md`, "Host access"). Releases publish to the mini only
-(platform#981; `docs/infrastructure.md`). The tenant manifest publisher (pinned to platform#981 or
-later in `publish-tenant-manifest.yml`) lets the mini activate the manifest and waits for
-`catalog.codemonet` in `/fenton-home/prod/status`.
+(platform#981; `docs/infrastructure.md`). The tenant manifest publisher (pinned to platform#1094 or
+later in `publish-tenant-manifest.yml`) activates the catalog itself in the gated job: Identity and
+Communications accept it, it writes `/fenton-platform/prod/tenant-catalog`, and it passes once that
+catalog holds this commit's manifest. No host is involved.
 
 Keep the server image small: the Mac mini pulls it on every release. Set file ownership with
 `COPY --chown` in `server/Dockerfile`, never a later `chown -R`, which rewrites every file into a
