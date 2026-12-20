@@ -7,7 +7,7 @@
 # see that action's README).
 # Usage: HOME_RELEASE_KEY=... HOME_RELEASE_VALUE=... bash scripts/ci/platform-release.sh
 set -euo pipefail
-PLATFORM_RELEASE_COMMIT=a91cffe961616467a1390e209feeac2779e6b6ca # platform#1057
+PLATFORM_RELEASE_COMMIT=ce414cfb7327099144d7c661bb43643d5dbb69c7 # platform#1101
 dest="$RUNNER_TEMP/platform-release-$PLATFORM_RELEASE_COMMIT"
 if [[ ! -d "$dest" ]]; then
   git init -q "$dest"
