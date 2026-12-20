@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - iOS CI steps move to `.github/workflows/ios.yml`, which `ci.yml` calls on pushes to main and a branch author can dispatch before merge, so a cloud session can compile iOS changes without the laptop (#426).
 - Releases build and scan the server image before asking for Daniel's Face ID (platform#1092), so a failing build or scan no longer costs a tap.
+- The server image builds on Platform's Debian slim shared runtime (platform#1106; glibc instead of Alpine): `apt-get` replaces `apk`, the Claude CLI is the one bundled in the Agent SDK wheel (the separately locked musl CLI in `server/claude-cli/` is gone), and the node binary comes from `node:24.18.0-slim`. Image scans ignore CVEs the distribution has not fixed (Daniel's card, 2026-12-20).
 
 ## [1.45.0] - 2026-12-15
 
