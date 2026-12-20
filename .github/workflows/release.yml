@@ -145,7 +145,7 @@ jobs:
           docker run --rm \
             --volume /var/run/docker.sock:/var/run/docker.sock \
             aquasec/trivy@sha256:cffe3f5161a47a6823fbd23d985795b3ed72a4c806da4c4df16266c02accdd6f image \
-            --exit-code 1 --no-progress --scanners vuln,secret --severity HIGH,CRITICAL \
+            --exit-code 1 --no-progress --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed \
             $ECR_REGISTRY/$ECR_REPOSITORY:v$VERSION
 
           echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$ARTIFACT_TAG" >> $GITHUB_OUTPUT

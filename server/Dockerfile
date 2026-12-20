@@ -1,15 +1,10 @@
 # Platform's shared Python runtime (python/Dockerfile.runtime), pinned by digest: the scanned
-# Python 3.12 Alpine base every Fenton API starts from. The build stage uses the same image, so
+# Python 3.12 Debian slim (glibc) base every Fenton API starts from. The build stage uses the same image, so
 # the copied virtual environment links against the exact interpreter that runs it. Pulling it
 # needs ECR read access (scripts/docker-build.sh logs in when the image is not local).
-ARG FENTON_RUNTIME_IMAGE=573988763875.dkr.ecr.us-east-1.amazonaws.com/fenton-python-runtime@sha256:b9f404f80e5cb06be749514a1ab55723102c6478cedc796b620cd686027e8c95
-FROM node:24.18.0-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd AS claude-cli
-
-WORKDIR /opt/claude
-COPY server/claude-cli/package*.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
-    && cp node_modules/@anthropic-ai/claude-code-linux-*-musl/claude ./claude \
-    && ./claude --version
+ARG FENTON_RUNTIME_IMAGE=573988763875.dkr.ecr.us-east-1.amazonaws.com/fenton-python-runtime@sha256:8b64623d78d48de64bd2eec98c1cd618c7f22864442953680b5b7cd1682fcff0
+# Only the node binary is used (for the pre-render bundle); glibc, like the runtime.
+FROM node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS node
 
 FROM ${FENTON_RUNTIME_IMAGE} AS build
 
@@ -17,7 +12,10 @@ WORKDIR /app/server
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c /uv /uvx /bin/
 
-RUN apk add --no-cache build-base git
+# git resolves the Platform libraries' locked commit; every wheel is manylinux, so no compilers.
+RUN apt-get update --error-on=any \
+    && apt-get install --yes --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY server/pyproject.toml server/uv.lock server/alembic.ini ./
 COPY server/code_monet/ code_monet/
@@ -51,12 +49,13 @@ LABEL org.opencontainers.image.description="Code Monet - Autonomous AI artist"
 # bash: the Claude CLI's Bash tool refuses to run without bash or zsh.
 # The runtime already removed pip, setuptools and wheel; prove nothing reinstalled them, then
 # create the non-root runtime user before copying, so every COPY can set its owner.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache bash libstdc++ \
+RUN apt-get update --error-on=any \
+    && apt-get upgrade --yes --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
     && test ! -e /usr/local/bin/uv \
     && ! command -v pip \
     && ! command -v wheel \
-    && /bin/busybox adduser -D -u 1000 appuser
+    && useradd --uid 1000 --create-home --shell /usr/sbin/nologin appuser
 
 WORKDIR /app/server
 
@@ -66,17 +65,16 @@ COPY --chown=appuser:appuser server/pyproject.toml server/uv.lock server/alembic
 COPY --chown=appuser:appuser server/code_monet/ code_monet/
 COPY --chown=appuser:appuser server/alembic/ alembic/
 COPY --chown=appuser:appuser --from=build /app/server/.venv ./.venv
-COPY --from=claude-cli /opt/claude/claude /usr/local/bin/claude
 # The public site's page heads are rendered by the web build's own bundle
 # (see code_monet/prerender.py). It is built before this image (CI and the
 # release run `npm run build -w web`) so its template references exactly the
 # asset hashes nginx serves from the same build.
-COPY --from=claude-cli /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --chown=appuser:appuser web/dist/prerender/ /app/web/dist/prerender/
 
-# Alpine installs the SDK source distribution, which has no bundled CLI.
-# Verify the SDK resolves the separately locked musl executable.
-RUN .venv/bin/python -c "import subprocess; from claude_agent_sdk import ClaudeAgentOptions; from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport; cli = SubprocessCLITransport('', ClaudeAgentOptions())._find_cli(); assert cli == '/usr/local/bin/claude', cli; subprocess.run([cli, '--version'], check=True)"
+# On glibc the SDK installs its manylinux wheel, which bundles the Claude CLI.
+# Verify the SDK resolves that bundled executable and that it runs here.
+RUN .venv/bin/python -c "import subprocess; from claude_agent_sdk import ClaudeAgentOptions; from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport; cli = SubprocessCLITransport('', ClaudeAgentOptions())._find_cli(); assert cli.endswith('/claude_agent_sdk/_bundled/claude'), cli; subprocess.run([cli, '--version'], check=True)"
 
 # Persistent data lives on the /app/data volume. Config paths are relative
 # (data/drawing_agent.db, data/agent_workspace/users) and resolve from this

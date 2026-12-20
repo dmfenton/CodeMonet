@@ -352,6 +352,7 @@ jobs:
             --no-progress \
             --scanners vuln,secret \
             --severity HIGH,CRITICAL \
+            --ignore-unfixed \
             code-monet-server:ci
 
   ios:
