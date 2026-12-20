@@ -6,7 +6,9 @@ name: iOS (Swift)
 #   compile iOS changes without Daniel's laptop (CodeMonet#426):
 #   gh api -X POST repos/dmfenton/CodeMonet/actions/workflows/ios.yml/dispatches -f ref=<branch>
 # Only people with write access can dispatch a workflow, and it runs that same-repository branch,
-# so the Platform deploy key never reaches fork code. GitHub-hosted macOS: this repository is
+# so fork code never gets a Platform token. A dispatch from any branch reaches Platform through the
+# `image-build` environment, which Platform's read role trusts for builds of unmerged code
+# (ops/infrastructure/workload-github-app.tf): the token can only read Platform. GitHub-hosted macOS: this repository is
 # public, so the minutes are free, and each run gets a fresh VM that never touches the laptop.
 on:
   workflow_call:
@@ -24,13 +26,17 @@ jobs:
     name: iOS (Swift)
     runs-on: macos-26
     timeout-minutes: 45
+    environment: image-build
+    # id-token: scripts/ci/platform-git-access.sh trades it for a one-hour Platform token.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v6
 
-      # Tagged Platform libraries (server/uv.lock, Swift packages): fetched with the deploy key.
+      # Tagged Platform libraries (server/uv.lock, Swift packages): a one-hour workload App token (keyless).
       - name: Platform git access
-        env:
-          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        id: platform
         run: bash scripts/ci/platform-git-access.sh
 
       - name: Show toolchain

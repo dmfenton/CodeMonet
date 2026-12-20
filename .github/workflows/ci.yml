@@ -8,13 +8,16 @@ on:
 
 permissions:
   contents: read
+  # id-token: scripts/ci/platform-git-access.sh trades the job's OIDC token for a one-hour
+  # workload GitHub App token for Platform (no stored key).
+  id-token: write
 
 # Pull-request code never runs on the persistent trusted pools that also serve
 # releases: PRs use the disposable one-job codemonet-pr pool, or its isolated
 # codemonet-pr-docker pool where a job needs Docker. Apple code is never built
 # for a pull request: the author's machine checks it before the PR opens, and
 # Xcode Cloud builds only releases. Pushes to main keep the trusted pools.
-# Jobs that read repository secrets (the platform deploy key) never run for fork
+# Jobs that mint a Platform token (scripts/ci/platform-git-access.sh) never run for fork
 # PRs, on any runner; CI Success fails such a PR instead of passing it unchecked.
 jobs:
   changes:
@@ -73,7 +76,7 @@ jobs:
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["self-hosted","pr-isolated","codemonet-pr"]' || '["self-hosted","codemonet-docker","lilserver"]') }}
     timeout-minutes: 20
     needs: changes
-    # Reads FENTON_PLATFORM_DEPLOY_KEY: never for fork PRs.
+    # Mints a Platform token from the job's OIDC token: never for fork PRs.
     if: >-
       needs.changes.outputs.server == 'true' &&
       (github.event_name != 'pull_request' ||
@@ -82,10 +85,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Tagged Platform libraries (server/uv.lock, Swift packages): fetched with the deploy key.
+      # Tagged Platform libraries (server/uv.lock, Swift packages): a one-hour workload App token (keyless).
       - name: Platform git access
-        env:
-          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        id: platform
         run: bash scripts/ci/platform-git-access.sh
 
       - name: Install uv
@@ -149,7 +151,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: changes
-    # Reads FENTON_PLATFORM_DEPLOY_KEY: never for fork PRs.
+    # Mints a Platform token from the job's OIDC token: never for fork PRs.
     if: >-
       needs.changes.outputs.server == 'true' &&
       (github.event_name != 'pull_request' ||
@@ -159,8 +161,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Platform git access
-        env:
-          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        id: platform
         run: bash scripts/ci/platform-git-access.sh
 
       - name: Install uv
@@ -242,7 +243,7 @@ jobs:
     # Needs a Docker daemon, so pull requests use the isolated PR pool with Docker
     # nested in the throwaway container (never the host socket); pushes to main
     # keep the trusted pool.
-    # Reads FENTON_PLATFORM_DEPLOY_KEY: never for fork PRs.
+    # Mints a Platform token from the job's OIDC token: never for fork PRs.
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["self-hosted","pr-isolated-docker","codemonet-pr-docker"]' || '["self-hosted","codemonet-docker","lilserver"]') }}
     timeout-minutes: 20
     # Independent of the Server job: both gate merge through CI Success, so the image
@@ -262,10 +263,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Tagged Platform libraries (server/uv.lock, Swift packages): fetched with the deploy key.
+      # Tagged Platform libraries (server/uv.lock, Swift packages): a one-hour workload App token (keyless).
       - name: Platform git access
-        env:
-          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        id: platform
         run: bash scripts/ci/platform-git-access.sh
 
       - name: Setup Node.js
@@ -358,11 +358,13 @@ jobs:
   ios:
     name: iOS (Swift)
     # Steps live in ios.yml, which a branch author can also dispatch before merge (CodeMonet#426).
-    # Pushes to main only here: the job reads the Platform deploy key.
+    # Pushes to main only here (Apple code is never built for a pull request).
     needs: changes
     if: needs.changes.outputs.ios == 'true' && github.event_name != 'pull_request'
     uses: ./.github/workflows/ios.yml
-    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
 
   # Required status check that passes if all relevant jobs pass or are skipped
   ci-success:
