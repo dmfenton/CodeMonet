@@ -108,6 +108,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
+      # A one-hour, read-only Platform token from this job's OIDC token (no stored key) for the
+      # release gate checkout; the step after the lock mints a fresh one, since the gate and the
+      # lock can each wait up to an hour.
+      - name: Platform access for the release gate checkout
+        id: platform-gate
+        run: bash scripts/ci/platform-git-access.sh
+
       # Signing secrets live in SSM, readable only by the gated TestFlight role (platform#694).
       # Platform's actions are private, so this public repository checks out their scripts at a
       # pinned commit and runs them, before the lock so waiting for Daniel's tap never holds the Mac.
@@ -116,7 +123,7 @@ jobs:
         with:
           repository: dmfenton/platform
           ref: 9a6618c42e0244978202dc5b903ebe312d152c51 # platform#1092
-          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          token: ${{ steps.platform-gate.outputs.token }}
           persist-credentials: false
           path: .fenton-release-gate
           sparse-checkout: |
@@ -142,10 +149,9 @@ jobs:
         # mistaken for one abandoned by a dead runner.
         run: .github/scripts/macos-ci-lock.sh acquire "$LOCK_OWNER" 3600 9000
 
-      # Tagged Platform libraries (server/uv.lock, Swift packages): fetched with the deploy key.
+      # Tagged Platform libraries (server/uv.lock, Swift packages): a one-hour workload App token (keyless).
       - name: Platform git access
-        env:
-          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        id: platform
         run: bash scripts/ci/platform-git-access.sh
 
       # The shared signing action, pinned by full commit SHA (a public repository cannot
@@ -155,7 +161,7 @@ jobs:
         with:
           repository: dmfenton/platform
           ref: 75fcb5c0770be4de3dcefa33251157a3ef5dfe13 # v1.0.0
-          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          token: ${{ steps.platform.outputs.token }}
           path: .platform-actions
           sparse-checkout: .github/actions/isolated-ios-signing
           persist-credentials: false

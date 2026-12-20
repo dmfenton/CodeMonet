@@ -40,7 +40,10 @@ def test_tenant_manifest_publishes_through_platform_from_main() -> None:
         assert f"- '{path}'" in trigger
     assert "repository: dmfenton/platform" in workflow
     assert re.search(r"ref: [0-9a-f]{40} ", workflow)
-    assert "ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}" in workflow
+    # Keyless: a one-hour Platform token minted from the job's OIDC token, never the old deploy key.
+    assert "run: bash scripts/ci/platform-git-access.sh" in workflow
+    assert "token: ${{ steps.platform-publisher.outputs.token }}" in workflow
+    assert "FENTON_PLATFORM_DEPLOY_KEY" not in workflow
     assert (
         ".fenton-platform/.github/actions/publish-tenant-manifest/publish-tenant-manifest.sh codemonet"
         in workflow

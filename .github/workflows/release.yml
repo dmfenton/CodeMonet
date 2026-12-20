@@ -41,10 +41,9 @@ jobs:
           git fetch origin main --no-tags
           [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]
 
-      # Tagged Platform libraries (server/uv.lock, Swift packages): fetched with the deploy key.
+      # Tagged Platform libraries (server/uv.lock, Swift packages): a one-hour workload App token (keyless).
       - name: Platform git access
-        env:
-          KEY: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+        id: platform
         run: bash scripts/ci/platform-git-access.sh
 
       - name: Setup Node.js
@@ -158,7 +157,7 @@ jobs:
         with:
           repository: dmfenton/platform
           ref: 9a6618c42e0244978202dc5b903ebe312d152c51 # platform#1092
-          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          token: ${{ steps.platform.outputs.token }}
           persist-credentials: false
           path: .fenton-release-gate
           sparse-checkout: .github/actions/release-gate
@@ -166,6 +165,11 @@ jobs:
         run: python3 .fenton-release-gate/.github/actions/release-gate/release_gate_client.py github-actions-codemonet-release ${{ env.AWS_REGION }}
         env:
           GITHUB_TOKEN: ${{ github.token }}  # the step's release notes read the commits since the last release
+
+      # A fresh Platform token for scripts/ci/platform-release.sh: the gate above can wait up to an
+      # hour for the tap, longer than the first token lives.
+      - name: Platform git access after the gate
+        run: bash scripts/ci/platform-git-access.sh
 
       - name: Login to Amazon ECR with release access
         uses: aws-actions/amazon-ecr-login@v2

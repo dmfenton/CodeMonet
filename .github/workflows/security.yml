@@ -62,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v8.3.2
-      # Reads only the lock (uv export --frozen): no Platform access, so no deploy key here.
+      # Reads only the lock (uv export --frozen): no Platform access, so no Platform token here.
       - run: bash scripts/audit-python-dependencies.sh server --no-dev
 
   repository:

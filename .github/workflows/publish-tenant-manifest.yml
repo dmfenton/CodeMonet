@@ -29,6 +29,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      # A one-hour, read-only Platform token from this job's OIDC token (no stored key), for the
+      # release gate checkout below.
+      - name: Platform git access
+        id: platform
+        run: bash scripts/ci/platform-git-access.sh
       # Every release waits for Daniel's Face ID (owner decision 2026-11-28). Platform's release-gate
       # action is private, so this public repository checks out its client at a pinned commit (as
       # for the manifest publisher) and runs it: the job's AWS access arrives after his tap.
@@ -37,7 +42,7 @@ jobs:
         with:
           repository: dmfenton/platform
           ref: 9a6618c42e0244978202dc5b903ebe312d152c51 # platform#1092
-          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          token: ${{ steps.platform.outputs.token }}
           persist-credentials: false
           path: .fenton-release-gate
           sparse-checkout: .github/actions/release-gate
@@ -47,13 +52,17 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}  # the step's release notes read the commits since the last release
       # Platform owns the publisher (.github/actions/publish-tenant-manifest). This public
       # repository cannot use actions from the private Platform repository, so it checks that
-      # one directory out at a pinned commit with the read-only deploy key and runs its script.
+      # one directory out at a pinned commit with the job's read-only Platform token and runs its script.
+      # A fresh Platform token: the gate above can wait up to an hour for the tap.
+      - name: Platform access for the publisher checkout
+        id: platform-publisher
+        run: bash scripts/ci/platform-git-access.sh
       - name: Check out Platform's tenant manifest publisher
         uses: actions/checkout@v6
         with:
           repository: dmfenton/platform
           ref: ce414cfb7327099144d7c661bb43643d5dbb69c7 # platform#1101
-          ssh-key: ${{ secrets.FENTON_PLATFORM_DEPLOY_KEY }}
+          token: ${{ steps.platform-publisher.outputs.token }}
           persist-credentials: false
           path: .fenton-platform
           sparse-checkout: .github/actions/publish-tenant-manifest

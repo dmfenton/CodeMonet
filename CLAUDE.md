@@ -71,7 +71,11 @@ npm install
 `server/pyproject.toml`, `ios/project.yml` and `ios/MonetKit/Package.swift`, re-lock (`uv lock`,
 `xcodebuild -resolvePackageDependencies`), and open one PR. Build the server image with
 `scripts/docker-build.sh`, which hands the build that exact commit. CI reaches the private Platform
-repository with `scripts/ci/platform-git-access.sh`.
+repository keylessly with `scripts/ci/platform-git-access.sh`: the job's OIDC token (`id-token: write`)
+becomes a one-hour workload GitHub App token (`scripts/ci/mint-platform-token.py`, a copy of
+Platform's `platform-git-access` minter). A job must run on `main`, a pull request, or an environment
+Platform trusts (`image-build`, `codemonet-production`, `codemonet-testflight-production`); a step
+with an `id` exposes the token for `actions/checkout` of Platform. No Platform deploy key is stored here.
 
 ### Python Server Setup
 
