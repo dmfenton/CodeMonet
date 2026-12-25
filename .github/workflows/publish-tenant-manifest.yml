@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: dmfenton/platform
-          ref: 573b2d93fb772f6347c23497ee5948434e7df91d # platform#1118
+          ref: 44d4bfaa320f2de9011c584ac696ab63a5c5c8bf # platform#1137
           token: ${{ steps.platform.outputs.token }}
           persist-credentials: false
           path: .fenton-release-gate
