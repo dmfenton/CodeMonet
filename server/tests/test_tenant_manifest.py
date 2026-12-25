@@ -36,8 +36,9 @@ def test_tenant_manifest_publishes_through_platform_from_main() -> None:
     assert "workflow_dispatch:" in trigger
     assert "push:" in trigger
     assert "branches: [main]" in trigger
-    for path in ("fenton-platform.tenant.json", ".github/workflows/publish-tenant-manifest.yml"):
-        assert f"- '{path}'" in trigger
+    assert "- 'fenton-platform.tenant.json'" in trigger
+    # A merge that only moves this workflow's action pins starts no release (owner 2026-12-24).
+    assert "- '.github/" not in trigger
     assert "repository: dmfenton/platform" in workflow
     assert re.search(r"ref: [0-9a-f]{40} ", workflow)
     # Keyless: a one-hour Platform token minted from the job's OIDC token, never the old deploy key.

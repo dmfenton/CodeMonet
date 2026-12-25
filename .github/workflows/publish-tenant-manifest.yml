@@ -3,9 +3,9 @@ name: Publish Fenton tenant manifest
 on:
   push:
     branches: [main]
+    # Not this file: a merge that only moves an action pin would ask Daniel for Face ID (owner 2026-12-24).
     paths:
       - 'fenton-platform.tenant.json'
-      - '.github/workflows/publish-tenant-manifest.yml'
   workflow_dispatch:
 
 permissions:
