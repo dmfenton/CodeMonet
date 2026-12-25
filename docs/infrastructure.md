@@ -34,7 +34,8 @@ because this public repository cannot use Platform's private actions, asks
 `approve.dmfenton.net/api/release` for `github-actions-codemonet-release` and gets it only after his
 one tap on the run (a redeploy of a commit he approved in the last 90 days needs none). The job's
 timeout includes the gate's 62-minute wait; an untapped run fails and a rerun asks again. The step lists the commits the run ships since the last release approved for that workflow, read with the job's own token (platform#914). The client step passes `GITHUB_TOKEN` for that.
-`publish-tenant-manifest.yml` does the same. Then the workflow:
+`publish-tenant-manifest.yml` does the same; it runs when the manifest changes, not when only its own
+action pins do. Then the workflow:
 
 1. Runs server tests
 2. Builds the web frontend (`web/dist/client` for nginx, `web/dist/prerender` for the backend image) and syncs the client build to S3
