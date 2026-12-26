@@ -12,9 +12,13 @@ import urllib.request
 from pathlib import Path
 
 SERVER = Path(__file__).resolve().parents[1]
-# Production requires a workload identity token at startup; nothing here calls Anthropic.
+# Production requires a workload identity token at startup (nothing here calls Anthropic) and logs
+# to files under /app/data, which only the image has.
 PROGRAM = """
+import logging
 from types import SimpleNamespace
+import code_monet.logging_config
+code_monet.logging_config.setup_production_logging = lambda: logging.basicConfig(level="INFO")
 import code_monet.main
 code_monet.main.anthropic_wif_configuration = lambda: SimpleNamespace(
     identity_token_available=lambda: True)
