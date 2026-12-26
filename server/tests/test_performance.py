@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import struct
 import threading
 import time
 import uuid
 from pathlib import Path as FilePath
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -224,11 +226,16 @@ class TestPerformanceRoute:
         data = (tmp_path / "performance.bin").read_bytes()
         (vdir / "performance.bin").write_bytes(data[:100])
 
-        def discard_later() -> None:
-            time.sleep(0.2)
-            (vdir / "performance.bin").unlink()
+        # Discard once the route has sent everything written and waits for more: a
+        # timer could fire before a slow runner's request opened the file.
+        async def discard_while_waiting(_seconds: float) -> None:
+            (vdir / "performance.bin").unlink(missing_ok=True)
 
-        threading.Thread(target=discard_later).start()
+        monkeypatch.setattr(
+            paintings_routes,
+            "asyncio",
+            SimpleNamespace(sleep=discard_while_waiting, to_thread=asyncio.to_thread),
+        )
         res = client.get(url)
         assert res.content == data[:100]
 
