@@ -20,22 +20,15 @@ class ShutdownManager:
 
     Handles:
     - WebSocket connection draining
-    - Task cancellation with timeout
     - State persistence via cleanup callbacks
     """
 
-    shutdown_timeout: float = 10.0  # Max time for agent task cancellation
     drain_timeout: float = 5.0  # Max time for WebSocket drain
 
     _shutdown_event: asyncio.Event = field(default_factory=asyncio.Event)
-    _tasks: list[asyncio.Task[Any]] = field(default_factory=list)
     _connections: set[WebSocket] = field(default_factory=set)
     _connections_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     _cleanup_callbacks: list[Callable[[], Coroutine[Any, Any, None]]] = field(default_factory=list)
-
-    def register_task(self, task: asyncio.Task[Any]) -> None:
-        """Register a task that should be cancelled on shutdown."""
-        self._tasks.append(task)
 
     async def register_connection(self, conn: WebSocket) -> None:
         """Register a WebSocket connection for graceful close."""
@@ -88,30 +81,6 @@ class ShutdownManager:
         finally:
             await self.unregister_connection(conn)
 
-    async def cancel_tasks(self) -> None:
-        """Cancel all registered tasks with timeout."""
-        if not self._tasks:
-            logger.info("No tasks to cancel")
-            return
-
-        logger.info(f"Cancelling {len(self._tasks)} task(s)")
-
-        for task in self._tasks:
-            if not task.done():
-                task.cancel()
-
-        if self._tasks:
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(*self._tasks, return_exceptions=True),
-                    timeout=self.shutdown_timeout,
-                )
-                logger.info("All tasks cancelled successfully")
-            except TimeoutError:
-                logger.warning(f"Task cancellation timed out after {self.shutdown_timeout}s")
-
-        self._tasks.clear()
-
     async def run_cleanup_callbacks(self) -> None:
         """Run all registered cleanup callbacks."""
         if not self._cleanup_callbacks:
@@ -131,23 +100,18 @@ class ShutdownManager:
         Order:
         1. Signal shutdown event
         2. Drain WebSocket connections
-        3. Cancel registered tasks
-        4. Run cleanup callbacks (state save, etc.)
+        3. Run cleanup callbacks (state save, etc.)
         """
         logger.info("=== Graceful shutdown started ===")
 
         self._shutdown_event.set()
 
         # Step 1: Drain WebSocket connections
-        logger.info("Step 1/3: Draining WebSocket connections")
+        logger.info("Step 1/2: Draining WebSocket connections")
         await self.drain_connections()
 
-        # Step 2: Cancel tasks
-        logger.info("Step 2/3: Cancelling background tasks")
-        await self.cancel_tasks()
-
-        # Step 3: Run cleanup callbacks
-        logger.info("Step 3/3: Running cleanup callbacks")
+        # Step 2: Run cleanup callbacks
+        logger.info("Step 2/2: Running cleanup callbacks")
         await self.run_cleanup_callbacks()
 
         logger.info("=== Graceful shutdown completed ===")
