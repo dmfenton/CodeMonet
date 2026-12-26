@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.45.1] - 2026-12-26
+
 ### Changed
 
 - iOS CI steps move to `.github/workflows/ios.yml`, which `ci.yml` calls on pushes to main and a branch author can dispatch before merge, so a cloud session can compile iOS changes without the laptop (#426).
@@ -14,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The server image builds on Platform's Debian slim shared runtime (platform#1106; glibc instead of Alpine): `apt-get` replaces `apk`, the Claude CLI is the one bundled in the Agent SDK wheel (the separately locked musl CLI in `server/claude-cli/` is gone), and the node binary comes from `node:24.18.0-slim`. Image scans ignore CVEs the distribution has not fixed (Daniel's card, 2026-12-20).
 - CI reaches the private Platform repository keylessly: scripts/ci/platform-git-access.sh mints a one-hour workload GitHub App token from the job's OIDC token (scripts/ci/mint-platform-token.py) instead of using the FENTON_PLATFORM_DEPLOY_KEY SSH key, which is retired fleet-wide. ios.yml runs in the image-build environment so branch dispatches stay keyless.
 - Merging a new Platform action pin no longer starts a tenant manifest release, which asked for Daniel's Face ID each time.
+- The server runs all the time: it no longer stops itself after 15 idle minutes (`IDLE_EXIT_MINUTES` is gone), because the Mac mini has the memory to keep it up and the wake path had failed there unseen.
+
+### Fixed
+
+- The production server stops on SIGTERM. Its own signal handler had replaced uvicorn's, so a release or a reboot waited 30 seconds and then killed it before open workspaces were saved.
 
 ## [1.45.0] - 2026-12-15
 
@@ -1382,7 +1389,8 @@ Releases 1.39.4 through 1.40.1 were tagged without changelog sections; these ent
 - Canvas rasterization for agent vision
 - React Native mobile app with Expo
 
-[Unreleased]: https://github.com/dmfenton/CodeMonet/compare/v1.45.0...HEAD
+[Unreleased]: https://github.com/dmfenton/CodeMonet/compare/v1.45.1...HEAD
+[1.45.1]: https://github.com/dmfenton/CodeMonet/compare/v1.45.0...v1.45.1
 [1.45.0]: https://github.com/dmfenton/CodeMonet/compare/v1.44.7...v1.45.0
 [1.44.6]: https://github.com/dmfenton/CodeMonet/compare/v1.44.5...v1.44.6
 [1.44.5]: https://github.com/dmfenton/CodeMonet/compare/v1.44.4...v1.44.5

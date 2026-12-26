@@ -100,5 +100,5 @@ ENV PATH="/app/server/.venv/bin:${PATH}"
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
 
-# Production entrypoint: uvicorn without reload, stopping cleanly (exit 0) when idle.
+# Production entrypoint: uvicorn without reload.
 CMD ["/app/server/.venv/bin/python", "-m", "code_monet.serve"]

@@ -1,10 +1,6 @@
-"""Production entrypoint: uvicorn, plus a clean stop when the server is idle.
+"""Production entrypoint: uvicorn without reload.
 
-The idle watcher (code_monet.idle) sets uvicorn's should_exit, which runs the
-normal graceful shutdown and exits 0. The container's on-failure restart
-policy leaves a clean exit stopped until the host's waker starts it again;
-a crash still restarts. Development runs `python -m code_monet.main` with
-reload and never idles out.
+Development runs `python -m code_monet.main`, which reloads on file changes.
 """
 
 from __future__ import annotations
@@ -16,13 +12,14 @@ from code_monet.main import app
 
 
 def main() -> None:
-    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port))
-
-    def request_exit() -> None:
-        server.should_exit = True
-
-    app.state.request_exit = request_exit
-    server.run()
+    uvicorn.run(
+        app,
+        host=settings.host,
+        port=settings.port,
+        # A stream still open on SIGTERM must not hold the exit past the container's 30 s stop
+        # grace period; saving state (code_monet.shutdown) needs the rest of it.
+        timeout_graceful_shutdown=10,
+    )
 
 
 if __name__ == "__main__":
