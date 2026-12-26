@@ -3,7 +3,7 @@
 ## Docker container shows "unhealthy"
 
 The healthcheck uses `curl` but `python:3.11-slim` doesn't include it. The app is likely fine:
-check the public version endpoint (`curl -fsS https://monet.dmfenton.net/api/version`; the agent may be asleep, so the first call can wake it) and the home host's
+check the public version endpoint (`curl -fsS https://monet.dmfenton.net/api/version`) and the home host's
 `/fenton-home/prod/status`.
 
 ## SQLite database locking

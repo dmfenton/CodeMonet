@@ -56,24 +56,13 @@ applied on the mini (platform#981 or later).
 The platform's operations release must ship first whenever this repo's release
 depends on a new edge or host contract (see the platform runbook).
 
-## Sleep-on-idle
+## Always running
 
-`drawing-agent` runs nothing without a client: workspaces start on WebSocket
-connect, pause on disconnect and are torn down 300 s later. So after
-`IDLE_EXIT_MINUTES` (default 15; `0` disables) with no WebSocket and no
-non-health HTTP request, the server stops itself cleanly and exits 0
-(`server/code_monet/idle.py`, run by the production entrypoint
-`python -m code_monet.serve`). `/health` is never activity: the container
-healthcheck, deploy gates and probes cannot keep it awake.
-
-The container's restart policy is `on-failure`: a clean idle exit stays
-stopped, a crash (non-zero exit) restarts. On the host, the platform's
-`codemonet-waker` service starts the stopped container when nginx gets a
-gateway error from any `drawing-agent` route: a GET is redirected (307) to the
-same URI once `/health` answers; other methods and WebSocket upgrades get 503
-with `Retry-After`, and both clients already reconnect (web: every 3 s; iOS:
-jittered backoff from 3 s). Measured cold start is in the platform runbook.
-`python -m code_monet.main` (development) never idles out.
+`drawing-agent` runs `python -m code_monet.serve` all the time (restart policy
+`unless-stopped`). Without a client it does no work: workspaces start on
+WebSocket connect, pause on disconnect and are torn down 300 s later. Until
+2026-12-26 the server stopped itself when idle and the platform woke it on the
+next request; the Mac mini has the memory to keep it up, so that was removed.
 
 ## Pre-rendered public site
 
@@ -88,9 +77,7 @@ Browser Request
   /assets/*, static files      -> web/dist/client (cached)
   /, /gallery, /gallery/u/p    -> pre-rendered HTML, else the SPA shell
   /sitemap.xml                 -> pre-rendered
-  /api/public/gallery (list),
-  .../thumbnail.png            -> nginx persistent cache, else drawing-agent
-  /api/*, /ws, /auth/ ...      -> drawing-agent:8000, or the waker if asleep
+  /api/*, /ws, /auth/ ...      -> drawing-agent:8000
 ```
 
 - **One owner for page content.** `web/src/entry-server.tsx` renders a page
@@ -105,7 +92,7 @@ Browser Request
   atomically writes `index.html`, `gallery.html`, `gallery/{user}/{piece}.html`
   and `sitemap.xml` (`routes/seo.py`) into `PRERENDER_DIR` (`/app/site` in
   production, a host directory nginx mounts read-only). It runs at every
-  start (deploy or wake) and after a gallery save or a publish/unpublish;
+  start and after a gallery save or a publish/unpublish;
   requests during a run coalesce into one more run.
 - Pages embed their data, so loading `/`, `/gallery` or a piece page never
   calls the server. A route that is not pre-rendered gets the SPA shell and

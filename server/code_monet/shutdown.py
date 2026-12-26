@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import signal
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any
@@ -16,8 +15,10 @@ logger = logging.getLogger(__name__)
 class ShutdownManager:
     """Coordinates graceful shutdown of server components.
 
+    uvicorn owns SIGTERM and SIGINT and runs this through the lifespan's exit. A handler
+    installed here would replace uvicorn's, and the server would ignore the signal.
+
     Handles:
-    - Signal registration (SIGTERM, SIGINT)
     - WebSocket connection draining
     - Task cancellation with timeout
     - State persistence via cleanup callbacks
@@ -31,7 +32,6 @@ class ShutdownManager:
     _connections: set[WebSocket] = field(default_factory=set)
     _connections_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     _cleanup_callbacks: list[Callable[[], Coroutine[Any, Any, None]]] = field(default_factory=list)
-    _signal_task: asyncio.Task[None] | None = field(default=None)
 
     def register_task(self, task: asyncio.Task[Any]) -> None:
         """Register a task that should be cancelled on shutdown."""
@@ -55,30 +55,6 @@ class ShutdownManager:
     def is_shutting_down(self) -> bool:
         """Check if shutdown has been initiated."""
         return self._shutdown_event.is_set()
-
-    def install_signal_handlers(self) -> None:
-        """Install SIGTERM and SIGINT handlers."""
-        loop = asyncio.get_running_loop()
-
-        def make_handler(sig: signal.Signals) -> Callable[[], None]:
-            def handler() -> None:
-                self._signal_task = asyncio.create_task(self._handle_signal(sig))
-
-            return handler
-
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            loop.add_signal_handler(sig, make_handler(sig))
-        logger.info("Signal handlers installed for SIGTERM and SIGINT")
-
-    async def _handle_signal(self, sig: signal.Signals) -> None:
-        """Handle shutdown signal.
-
-        Note: This only sets the shutdown event. The actual shutdown sequence
-        is triggered by uvicorn's graceful shutdown which exits the lifespan
-        context manager.
-        """
-        logger.info(f"Received signal {sig.name}, initiating graceful shutdown")
-        self._shutdown_event.set()
 
     async def drain_connections(self) -> None:
         """Gracefully close all WebSocket connections."""

@@ -1,4 +1,4 @@
-"""Pre-render the public site so nginx serves it while the server sleeps.
+"""Pre-render the public site so nginx serves it without the server.
 
 The web build owns every page: its markup, head tags (title, Open Graph,
 JSON-LD) and initial data come from the same React render the SSR server used
@@ -13,7 +13,7 @@ bundle once per change, and writes its pages plus the sitemap atomically:
 
 nginx tries `$uri.html` in this directory before the SPA's index.html, so a
 page that is missing here still loads, only with generic meta tags.
-Regeneration runs at startup (every deploy and wake) and whenever a public
+Regeneration runs at startup and whenever a public
 gallery changes.
 """
 
