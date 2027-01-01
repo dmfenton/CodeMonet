@@ -95,6 +95,10 @@ uv run ruff check .
 uv run mypy .
 ```
 
+`scripts/audit-python-dependencies.sh server --no-dev` blocks on every known vulnerability except
+those named in `server/pip-audit-skips.txt`, and skips those only while no fixed version exists.
+Adding an entry needs Daniel's decision; delete it once the lock moves past it.
+
 **Common issues:**
 
 - `pytest-asyncio` not found -> Run `uv sync --extra dev`
