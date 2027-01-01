@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The Python dependency audit skips Pillow's CVE-2026-137940 (a crash in `ImageMath`, which CodeMonet does not call) while no fixed Pillow exists, and blocks again once one ships. Every other advisory still blocks.
+
 ## [1.45.1] - 2026-12-26
 
 ### Changed

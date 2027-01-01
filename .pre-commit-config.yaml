@@ -27,7 +27,7 @@ repos:
         name: Python dependency audit
         entry: bash scripts/audit-python-dependencies.sh server --no-dev
         language: system
-        files: ^(server/(pyproject\.toml|uv\.lock)|fenton-platform\.lock|scripts/audit-python-dependencies\.sh)$
+        files: ^(server/(pyproject\.toml|uv\.lock|pip-audit-skips\.txt)|fenton-platform\.lock|scripts/audit-python-dependencies\.sh)$
         pass_filenames: false
       - id: workflow-contracts
         name: workflow contract tests (server)

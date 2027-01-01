@@ -34,6 +34,7 @@ jobs:
               - 'server/pyproject.toml'
               - 'server/uv.lock'
               - 'scripts/audit-python-dependencies.sh'
+              - 'server/pip-audit-skips.txt'
 
   javascript-dependencies:
     name: JavaScript dependency audit

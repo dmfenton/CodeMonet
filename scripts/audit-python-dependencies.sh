@@ -5,6 +5,12 @@
 #   scripts/audit-python-dependencies.sh <uv project dir> [uv export options, e.g. --no-dev]
 # The project itself, its workspace members and Platform's own libraries (git sources, audited
 # in Platform) are left out; everything else in the lock is checked against its pinned hashes.
+#
+# Named skips (owner decision 2026-12-24, chef#598, platform#1135): <project>/pip-audit-skips.txt
+# may list advisories, one per line as `<advisory id> <reason>` (`#` starts a comment). A listed
+# advisory is skipped only while pip-audit reports no fixed version for it; once a fix ships it
+# blocks again by itself. Unlisted advisories, and listed ones with a fix, always block. Every
+# skip is printed.
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ ! -f "$1/uv.lock" ]; then
@@ -23,9 +29,60 @@ uv export --project "$project" --frozen --no-emit-workspace \
   --no-emit-package fenton-identity-service \
   "$@" --output-file "$audit_requirements" >/dev/null
 
-uvx --from pip-audit==2.10.1 pip-audit \
-  --requirement "$audit_requirements" \
-  --require-hashes \
-  --disable-pip \
-  --strict \
-  --progress-spinner=off
+pip_audit=(uvx --from pip-audit==2.10.1 pip-audit
+  --requirement "$audit_requirements"
+  --require-hashes
+  --disable-pip
+  --strict
+  --progress-spinner=off)
+
+skips_file="$project/pip-audit-skips.txt"
+ignore=()
+if [ -f "$skips_file" ]; then
+  listed=$(awk -v f="$skips_file" '
+    /^[[:space:]]*(#|$)/ { next }
+    NF < 2 { printf "audit: %s:%d names %s with no reason\n", f, NR, $1 > "/dev/stderr"; bad = 1; next }
+    { print $1 }
+    END { exit bad }' "$skips_file") || exit 2
+  if [ -n "$listed" ]; then
+    # A first pass in JSON learns which listed advisories still have no fixed version. Its exit
+    # status is ignored (findings exit 1); the second pass below decides.
+    report=$(mktemp)
+    trap 'rm -f "$audit_requirements" "$report"' EXIT
+    "${pip_audit[@]}" --format json --output "$report" >/dev/null 2>&1 || true
+    unfixed=$(LISTED="$listed" python3 - "$report" <<'PY'
+import json
+import os
+import sys
+
+listed = set(os.environ["LISTED"].split())
+seen = set()
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        deps = json.load(fh).get("dependencies", [])
+except (OSError, ValueError):
+    deps = []  # no report: skip nothing, so the second pass blocks as before
+for dep in deps:
+    for vuln in dep.get("vulns", []):
+        names = {vuln.get("id"), *vuln.get("aliases", [])} & listed
+        if not names:
+            continue
+        name = sorted(names)[0]
+        if (name, dep["name"], dep["version"]) in seen:
+            continue
+        seen.add((name, dep["name"], dep["version"]))
+        if vuln.get("fix_versions"):
+            print(f"audit: {name} ({dep['name']} {dep['version']}) is listed but now has a fix "
+                  f"({', '.join(vuln['fix_versions'])}); it blocks again", file=sys.stderr)
+        else:
+            print(f"audit: skipping {name} ({dep['name']} {dep['version']}): no fixed version yet",
+                  file=sys.stderr)
+            print(vuln["id"])
+PY
+)
+    for id in $unfixed; do ignore+=(--ignore-vuln "$id"); done
+  fi
+fi
+
+# ${ignore[@]+...}: macOS Bash 3.2 treats an empty array as unbound under set -u.
+"${pip_audit[@]}" ${ignore[@]+"${ignore[@]}"}
