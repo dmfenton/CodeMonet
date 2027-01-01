@@ -28,6 +28,9 @@ test-kit:
 # Full app tests share the Mac-wide two-device pool; busy runs queue.
 # Optional helper arguments: make test-app SIMULATOR_ARGS='--device-type <identifier>'
 SIMULATOR_ARGS ?=
+# The pool switches off simulator services these tests do not need; `off` gives a normal simulator.
+FENTON_SIMULATOR_TUNING ?= test
+export FENTON_SIMULATOR_TUNING
 test-app: generate
 	../scripts/simulator.sh run --app code-monet $(SIMULATOR_ARGS) -- \
 		xcodebuild -project CodeMonet.xcodeproj -scheme CodeMonet \

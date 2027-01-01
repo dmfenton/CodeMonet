@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- iOS app tests boot their simulator at the shared pool's `test` tuning level, which leaves out background services they do not use (platform#1174).
+
 ## [1.45.1] - 2026-12-26
 
 ### Changed
