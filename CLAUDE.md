@@ -728,6 +728,9 @@ which caps review at two Codex rounds per PR. Follow its procedure:
 - Run simulator tests with `make -C ios test-app`, which leases a slot through `scripts/simulator.sh`;
   MonetKit tests and build-only targets use no boot slot.
 - Two managed boot slots are shared across the whole Mac and all app worktrees; busy tests queue.
+- `make -C ios test-app` boots its simulator at the pool's `test` tuning level: widgets, the photo library and
+  picker, and Spotlight search do not work there. Run it with `FENTON_SIMULATOR_TUNING=off` for a
+  normal simulator (platform `tools/simulators/README.md`, "Tuning").
 - Do not create per-task devices, take the first booted user device, or run simulator tests outside
   a lease. Keep Xcode parallel simulator testing disabled. Generic builds and Swift package tests
   do not need a booted device.
