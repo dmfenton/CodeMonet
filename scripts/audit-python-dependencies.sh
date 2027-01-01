@@ -8,9 +8,9 @@
 #
 # Named skips (owner decision 2026-12-24, chef#598, platform#1135): <project>/pip-audit-skips.txt
 # may list advisories, one per line as `<advisory id> <reason>` (`#` starts a comment). A listed
-# advisory is skipped only while pip-audit reports no fixed version for it; once a fix ships it
-# blocks again by itself. Unlisted advisories, and listed ones with a fix, always block. Every
-# skip is printed.
+# advisory is skipped only while pip-audit reports no fixed version for it in any locked package
+# (platform#1179); once a fix ships it blocks again by itself. Unlisted advisories, and listed
+# ones with a fix, always block. Every skip is printed.
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ ! -f "$1/uv.lock" ]; then
@@ -62,6 +62,14 @@ try:
         deps = json.load(fh).get("dependencies", [])
 except (OSError, ValueError):
     deps = []  # no report: skip nothing, so the second pass blocks as before
+# --ignore-vuln drops an id from every package, so an id that also names a finding with a fix
+# (the same advisory in a second package) is never passed on (platform#1179).
+fixable = {}
+for dep in deps:
+    for vuln in dep.get("vulns", []):
+        if vuln.get("fix_versions"):
+            for name in (vuln.get("id"), *vuln.get("aliases", [])):
+                fixable[name] = f"{dep['name']} {dep['version']}"
 for dep in deps:
     for vuln in dep.get("vulns", []):
         names = {vuln.get("id"), *vuln.get("aliases", [])} & listed
@@ -74,6 +82,9 @@ for dep in deps:
         if vuln.get("fix_versions"):
             print(f"audit: {name} ({dep['name']} {dep['version']}) is listed but now has a fix "
                   f"({', '.join(vuln['fix_versions'])}); it blocks again", file=sys.stderr)
+        elif vuln["id"] in fixable:
+            print(f"audit: not skipping {name} ({dep['name']} {dep['version']}): it also affects "
+                  f"{fixable[vuln['id']]}, which has a fix; update that first", file=sys.stderr)
         else:
             print(f"audit: skipping {name} ({dep['name']} {dep['version']}): no fixed version yet",
                   file=sys.stderr)
