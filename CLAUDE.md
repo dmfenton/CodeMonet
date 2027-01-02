@@ -168,6 +168,11 @@ A cloud session has no Swift toolchain: before opening a PR that touches `ios/`,
 (`gh api "repos/dmfenton/CodeMonet/actions/runs?branch=<branch>&event=workflow_dispatch"`). It runs the
 MonetKit tests and the unsigned simulator build, the same steps CI runs on `main` (CodeMonet#426).
 
+Every setup-uv step pins `version:` to Platform's `isolated_uv` (`ops/ci/runner-fleet.json`,
+0.14.0), which lilserver's PR runners keep in their tool cache: with that exact version setup-uv
+makes no network call, so its 5-second manifest timeout can't fail a job (platform#1184). Move the
+pins when Platform moves it.
+
 The "CI Success" job consolidates results - it passes if all jobs either pass or are appropriately skipped.
 "Detect Changes" and "CI Success" run on GitHub-hosted `ubuntu-latest` (free for this public
 repository): they only read the API and job results, and an isolated PR container took 1-7 minutes
