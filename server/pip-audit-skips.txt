@@ -1,1 +1,0 @@
-CVE-2026-137940 pillow 13.0.0 is the newest release and has no fix; nothing here calls ImageMath (gardener-claude#253, 2027-01-01)
