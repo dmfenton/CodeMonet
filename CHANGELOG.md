@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - iOS app tests boot their simulator at the shared pool's `test` tuning level, which leaves out background services they do not use (platform#1174).
+- CI's setup-uv steps ask for uv 0.14.0, which lilserver's PR runners keep in their tool cache, so setup-uv makes no network call (platform#1184).
 
 ### Security
 
